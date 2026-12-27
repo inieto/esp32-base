@@ -7,7 +7,8 @@ Plan: [`docs/PLAN.md`](docs/PLAN.md) (Spanish). Decisions: [`docs/adr/`](docs/ad
 
 - `crates/core`: domain and ports. `no_std`, no ESP-IDF, no `unsafe`.
 - `firmware`: reference firmware and composition root. A separate cargo workspace.
-- `tools`: build and size check.
+- `firmware/examples`: phase 1 probes, temporary. Results in [`docs/MEDICIONES.md`](docs/MEDICIONES.md).
+- `tools`: build, size check, flash and serial monitor. `flash.sh` overwrites the board: ask first.
 
 New crates (modules, adapters, boards, testkit) are created when a phase needs them.
 
