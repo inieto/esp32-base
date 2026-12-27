@@ -4,13 +4,14 @@
 //! and sends the web requests to itself. BLE is included when NimBLE is enabled in the
 //! sdkconfig. Build it with `tools/build.sh CHIP web` or `tools/build.sh CHIP web-ble`.
 //!
-//! Each `MEASURE` line has the free, minimum ever free and largest block of internal RAM.
+//! Each `MEASURE` line has the free, minimum free and largest block of internal RAM. The
+//! minimum is the one since boot, or since the start of the load in the `load` stages.
+
+mod probe;
 
 use std::error::Error;
-use std::io::{Read, Write};
-use std::net::TcpStream;
 use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::peripherals::Peripherals;
@@ -23,23 +24,7 @@ use esp_idf_svc::wifi::{
     AccessPointConfiguration, AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi,
 };
 
-const PAGE: [u8; 8 * 1024] = [b'x'; 8 * 1024];
-/// Each request takes two sockets, because the board is both ends, and there are ten.
-const PARALLEL_REQUESTS: usize = 3;
-const LOAD: Duration = Duration::from_secs(30);
-
-fn measure(stage: &str) {
-    let caps = sys::MALLOC_CAP_INTERNAL | sys::MALLOC_CAP_8BIT;
-    // SAFETY: these functions only read the state of the heap.
-    let (free, min, largest) = unsafe {
-        (
-            sys::heap_caps_get_free_size(caps),
-            sys::heap_caps_get_minimum_free_size(caps),
-            sys::heap_caps_get_largest_free_block(caps),
-        )
-    };
-    println!("MEASURE,{stage},{free},{min},{largest}");
-}
+use probe::{load, measure, PAGE};
 
 fn random_password() -> String {
     // SAFETY: esp_random has no preconditions.
@@ -48,35 +33,14 @@ fn random_password() -> String {
         .collect()
 }
 
-/// Opens every connection before reading any answer, so that they overlap.
-fn request_pages() -> Result<usize, Box<dyn Error>> {
-    let mut streams = Vec::new();
-    for _ in 0..PARALLEL_REQUESTS {
-        let mut stream = TcpStream::connect("127.0.0.1:80")?;
-        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-        stream.write_all(b"GET / HTTP/1.1\r\nHost: probe\r\nConnection: close\r\n\r\n")?;
-        streams.push(stream);
-    }
-    let mut complete = 0;
-    for mut stream in streams {
-        let (mut total, mut buf) = (0, [0; 512]);
-        while total < PAGE.len() {
-            match stream.read(&mut buf)? {
-                0 => break,
-                n => total += n,
-            }
-        }
-        complete += usize::from(total >= PAGE.len());
-    }
-    Ok(complete)
-}
-
 fn main() -> Result<(), Box<dyn Error>> {
     sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
     measure("boot");
 
     let (wifi_modem, _bt_modem) = Peripherals::take()?.modem.split();
+    #[cfg(esp_idf_bt_nimble_enabled)]
+    let mut bt_modem = _bt_modem;
     let events = EspSystemEventLoop::take()?;
     let nvs = EspDefaultNvsPartition::take()?;
 
@@ -107,26 +71,34 @@ fn main() -> Result<(), Box<dyn Error>> {
     measure("web");
 
     #[cfg(esp_idf_bt_nimble_enabled)]
-    let _ble = {
-        let driver = ble::start(_bt_modem)?;
+    let ble = {
+        // SAFETY: there is no other BLE driver.
+        let driver = ble::start(unsafe { bt_modem.reborrow() })?;
         measure("ble");
         driver
     };
 
-    let (start, mut requests, mut complete, mut errors) = (Instant::now(), 0, 0, 0);
-    while start.elapsed() < LOAD {
-        requests += PARALLEL_REQUESTS;
-        match request_pages() {
-            Ok(n) => complete += n,
-            Err(error) => {
-                errors += 1;
-                log::warn!("round failed: {error}");
-            }
-        }
-        sleep(Duration::from_millis(50));
+    load("load", || ());
+
+    #[cfg(esp_idf_bt_nimble_enabled)]
+    {
+        drop(ble);
+        sleep(Duration::from_secs(1));
+        measure("ble-off");
+
+        // SAFETY: the previous driver has been dropped.
+        let ble = ble::start(unsafe { bt_modem.reborrow() })?;
+        measure("ble-on-again");
+        drop(ble);
+        sleep(Duration::from_secs(1));
+        measure("ble-off-again");
+
+        // Also gives back what BLE reserves at boot. It cannot start again until a restart.
+        // SAFETY: the driver is dropped, so nothing uses the controller.
+        sys::esp!(unsafe { sys::esp_bt_mem_release(sys::esp_bt_mode_t_ESP_BT_MODE_BTDM) })?;
+        measure("ble-released");
+        load("load-without-ble", || ());
     }
-    measure("load");
-    println!("LOAD,{requests},{complete},{errors}");
 
     sleep(Duration::from_secs(3));
     measure("idle");
@@ -161,9 +133,10 @@ mod ble {
     static READY: AtomicBool = AtomicBool::new(false);
 
     /// Starts the host with one service and advertises it. Whoever connects can do nothing.
-    pub fn start(
-        modem: impl BluetoothModemPeripheral + 'static,
-    ) -> Result<impl Sized, Box<dyn Error>> {
+    pub fn start<'a>(
+        modem: impl BluetoothModemPeripheral + 'a,
+    ) -> Result<impl Sized + 'a, Box<dyn Error>> {
+        READY.store(false, Ordering::Release);
         let driver = BleDriver::new_with_services(modem, &SERVICES)?;
         driver.host_subscribe(|event| {
             if let HostEvent::Sync = event {

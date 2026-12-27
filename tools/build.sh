@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Builds the reference firmware, or a phase 1 probe, for one chip and checks that it fits.
-# Usage: tools/build.sh c3|esp32|s3 [web|web-ble]
+# Usage: tools/build.sh c3|esp32|s3 [web|web-ble|mqtt]
 set -euo pipefail
 
-usage() { echo "usage: $0 c3|esp32|s3 [web|web-ble]" >&2; exit 2; }
+usage() { echo "usage: $0 c3|esp32|s3 [web|web-ble|mqtt]" >&2; exit 2; }
 
 case "${1:-}" in
   c3)    toolchain=nightly-2026-10-19 target=riscv32imc-esp-espidf  mcu=esp32c3 ;;
@@ -18,11 +18,18 @@ export MCU=$mcu
 
 case "${2:-}" in
   "") args=(--bin esp32-base-firmware) dir=target elf=esp32-base-firmware ;;
-  web|web-ble)
-    args=(--example probe_web) dir=target/$2-$1 elf=examples/probe_web
+  web|web-ble|mqtt)
+    example=probe_${2%-ble}
+    args=(--example "$example") dir=target/$2-$1 elf=examples/$example
     # Each probe has its own ESP-IDF configuration, so it needs its own build directory.
     export CARGO_TARGET_DIR=$dir CARGO_WORKSPACE_DIR=$PWD
-    if [ "$2" = web-ble ]; then export ESP_IDF_SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ble"; fi ;;
+    if [ "$2" = web-ble ]; then export ESP_IDF_SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ble"; fi
+    if [ "$2" = mqtt ]; then
+      # WIFI_SSID and WIFI_PASS. They end up in the image: never share it, and erase the board.
+      set -a; . "$root/private/wifi.env"; set +a
+      export MQTT_CA=$root/private/mqtt/ca.pem.nul
+      MQTT_URL="mqtts://$(cat "$root/private/mqtt/address"):8883"; export MQTT_URL
+    fi ;;
   *) usage ;;
 esac
 

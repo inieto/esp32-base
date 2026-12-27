@@ -449,7 +449,7 @@ las dependencias, crear el repo, CI, `AGENTS.md` y los primeros ADRs.
 2. Lo anterior + **Matter**, agregado de verdad a Google Home y prendiendo un LED por voz.
 3. WiFi + web + MQTT con TLS.
 
-Resultados: [MEDICIONES.md](MEDICIONES.md). Hecha la primera, en un ESP32; faltan el C3 y las otras dos.
+Resultados: [MEDICIONES.md](MEDICIONES.md). Hechas la primera y la tercera, en un ESP32; faltan Matter y el C3.
 
 Se repite la segunda en la Heltec. **Punto de decisión:** Matter en el C3 se confirma si entra en la
 partición de 1,875 MB con al menos 15 % libre, y si quedan 40 KB de RAM libres en el peor momento.
