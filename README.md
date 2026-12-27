@@ -3,13 +3,12 @@
 A reusable, modular base for ESP32 projects in Rust, from the ESP32-C3 to the ESP32-S3, with a
 hexagonal architecture.
 
-**Status: early design.** Today it only prints a boot line. It builds for the three chips and has
-**not been tested on hardware** yet.
+**Status: early design.** Today it only prints a boot line.
 
 | Chip | Builds | Tested on hardware |
 |---|:-:|:-:|
 | ESP32-C3 | yes | no |
-| ESP32 | yes | no |
+| ESP32 | yes | boots (ESP32-WROOM-32, 4 MB, 2026-12-27) |
 | ESP32-S3 | yes | no |
 
 Planned: web interface and API, Matter for Google Home, BLE, LoRa and ESP-NOW mesh, display, GPS,

@@ -438,9 +438,10 @@ distingue siempre **"compila"** de **"probado en hardware"**.
 
 ## 10. Fases
 
-**Fase 0 — Preparación.** Instalar Rust para ESP32 (hoy no está en la Mac), revisar la seguridad de
+**Fase 0 — Preparación.** Instalar Rust para ESP32, revisar la seguridad de
 las dependencias, crear el repo, CI, `AGENTS.md` y los primeros ADRs.
 *Listo cuando:* un "hola mundo" compila para los tres chips en CI.
+**Hecho el 2026-12-27.** Ocupa entre 336 y 360 KB, y arrancó en un ESP32-WROOM-32. Falta probarlo en C3 y S3.
 
 **Fase 1 — Viabilidad en el C3 y núcleo.** Primero, tres mediciones de flash y RAM, casi sin lógica:
 
