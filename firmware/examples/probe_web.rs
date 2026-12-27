@@ -6,17 +6,19 @@
 //!
 //! Each `MEASURE` line has the free, minimum free and largest block of internal RAM. The
 //! minimum is the one since boot, or since the start of the load in the `load` stages.
+#![forbid(unsafe_code)]
 
 mod probe;
 
 use std::error::Error;
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::thread::sleep;
 use std::time::Duration;
 
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::peripherals::Peripherals;
-use esp_idf_svc::http::server::{Configuration as HttpConfiguration, EspHttpServer};
 use esp_idf_svc::http::Method;
+use esp_idf_svc::http::server::{Configuration as HttpConfiguration, EspHttpServer};
 use esp_idf_svc::io::Write as _;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::sys;
@@ -24,13 +26,11 @@ use esp_idf_svc::wifi::{
     AccessPointConfiguration, AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi,
 };
 
-use probe::{load, measure, PAGE};
+use probe::{PAGE, load, measure};
 
+/// The hasher of `std` starts from random keys, which is enough for a throwaway network.
 fn random_password() -> String {
-    // SAFETY: esp_random has no preconditions.
-    (0..2)
-        .map(|_| format!("{:08x}", unsafe { sys::esp_random() }))
-        .collect()
+    format!("{:016x}", RandomState::new().build_hasher().finish())
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -38,25 +38,21 @@ fn main() -> Result<(), Box<dyn Error>> {
     esp_idf_svc::log::EspLogger::initialize_default();
     measure("boot");
 
-    let (wifi_modem, _bt_modem) = Peripherals::take()?.modem.split();
+    let modem = Peripherals::take()?.modem;
     #[cfg(esp_idf_bt_nimble_enabled)]
-    let mut bt_modem = _bt_modem;
+    let (modem, bt_modem) = modem.split();
     let events = EspSystemEventLoop::take()?;
     let nvs = EspDefaultNvsPartition::take()?;
 
-    let mut wifi =
-        BlockingWifi::wrap(EspWifi::new(wifi_modem, events.clone(), Some(nvs))?, events)?;
+    let mut wifi = BlockingWifi::wrap(EspWifi::new(modem, events.clone(), Some(nvs))?, events)?;
     // Station plus access point: the rescue network, the most expensive mode we use.
     wifi.set_configuration(&Configuration::Mixed(
         ClientConfiguration::default(),
         AccessPointConfiguration {
-            ssid: "esp32-base-probe".try_into().map_err(|_| "ssid")?,
+            ssid: "esp32-base-probe".try_into()?,
             ssid_hidden: true,
             auth_method: AuthMethod::WPA2Personal,
-            password: random_password()
-                .as_str()
-                .try_into()
-                .map_err(|_| "password")?,
+            password: random_password().as_str().try_into()?,
             ..Default::default()
         },
     ))?;
@@ -72,32 +68,19 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     #[cfg(esp_idf_bt_nimble_enabled)]
     let ble = {
-        // SAFETY: there is no other BLE driver.
-        let driver = ble::start(unsafe { bt_modem.reborrow() })?;
+        let driver = ble::start(bt_modem)?;
         measure("ble");
         driver
     };
 
-    load("load", || ());
+    load("load", || ())?;
 
     #[cfg(esp_idf_bt_nimble_enabled)]
     {
         drop(ble);
         sleep(Duration::from_secs(1));
         measure("ble-off");
-
-        // SAFETY: the previous driver has been dropped.
-        let ble = ble::start(unsafe { bt_modem.reborrow() })?;
-        measure("ble-on-again");
-        drop(ble);
-        sleep(Duration::from_secs(1));
-        measure("ble-off-again");
-
-        // Also gives back what BLE reserves at boot. It cannot start again until a restart.
-        // SAFETY: the driver is dropped, so nothing uses the controller.
-        sys::esp!(unsafe { sys::esp_bt_mem_release(sys::esp_bt_mode_t_ESP_BT_MODE_BTDM) })?;
-        measure("ble-released");
-        load("load-without-ble", || ());
+        load("load-without-ble", || ())?;
     }
 
     sleep(Duration::from_secs(3));
@@ -116,7 +99,7 @@ mod ble {
     use std::time::Duration;
 
     use esp_idf_svc::ble::gap::{BleAdvFields, BleAdvParams};
-    use esp_idf_svc::ble::{ensure_addr, BleDriver, BleUuid, HostEvent};
+    use esp_idf_svc::ble::{BleDriver, BleUuid, HostEvent, ensure_addr};
     use esp_idf_svc::gatt_services;
     use esp_idf_svc::hal::modem::BluetoothModemPeripheral;
 
@@ -133,7 +116,7 @@ mod ble {
     static READY: AtomicBool = AtomicBool::new(false);
 
     /// Starts the host with one service and advertises it. Whoever connects can do nothing.
-    pub fn start<'a>(
+    pub(super) fn start<'a>(
         modem: impl BluetoothModemPeripheral + 'a,
     ) -> Result<impl Sized + 'a, Box<dyn Error>> {
         READY.store(false, Ordering::Release);

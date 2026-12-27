@@ -12,4 +12,4 @@ discovery is an optional module.
 a bridge.
 
 **Known risks.** `rs-matter` pulls in three small MPL-2.0 crates (`brownstone`, `indent_write`,
-`nom-supreme`). They must be accepted explicitly in `deny.toml` before it is added.
+`nom-supreme`). They only run at build time, and `deny.toml` accepts them by name.

@@ -6,6 +6,9 @@ rustflags = ["--cfg", "espidf_time64"]
 
 [unstable]
 build-std = ["std", "panic_abort"]
+# Replaces the default, which adds a symbol reader that finds nothing on the board. A panic still
+# prints its message and the addresses, for `addr2line` on the computer.
+build-std-features = ["optimize_for_size"]
 
 [env]
 ESP_IDF_VERSION = "v5.5.5"

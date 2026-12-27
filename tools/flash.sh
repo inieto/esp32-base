@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # Writes an image built by tools/build.sh to a board. It OVERWRITES what the board has.
 # It needs an active ESP-IDF environment.
-# Usage: tools/flash.sh c3|esp32|s3 PORT [web|web-ble|mqtt]
+# Usage: tools/flash.sh c3|esp32|s3 PORT [web|web-ble|mqtt|matter|matter-serial|matter-operational]
 set -euo pipefail
 
 case "${1:-}" in
   c3)    target=riscv32imc-esp-espidf  mcu=esp32c3 boot=0x0 ;;
   esp32) target=xtensa-esp32-espidf    mcu=esp32   boot=0x1000 ;;
   s3)    target=xtensa-esp32s3-espidf  mcu=esp32s3 boot=0x0 ;;
-  *) echo "usage: $0 c3|esp32|s3 PORT [web|web-ble|mqtt]" >&2; exit 2 ;;
+  *) echo "usage: $0 c3|esp32|s3 PORT [web|web-ble|mqtt|matter|matter-serial|matter-operational]" >&2; exit 2 ;;
 esac
 port=${2:?missing port}
 cd "$(dirname "$0")/../firmware"
 if [ -n "${3:-}" ]; then
-  out=target/$3-$1/$target/release image=$out/examples/probe_${3%-ble}.bin
+  case "$3" in
+    matter*) out=target/matter-$1/$target/release image=$out/$3.bin ;;
+    *) out=target/$3-$1/$target/release image=$out/examples/probe_${3%-ble}.bin ;;
+  esac
 else
   out=target/$target/release image=$out/esp32-base-firmware.bin
 fi

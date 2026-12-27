@@ -1,0 +1,17 @@
+[package]
+name = "esp32-base-adapters-idf"
+description = "Adapters of esp32-base for ESP-IDF, and the only crate that may contain unsafe code"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/inieto/esp32-base"
+publish = false
+# It only builds for ESP-IDF, so it belongs to that workspace.
+workspace = "../../firmware"
+
+[lints]
+workspace = true
+
+[dependencies]
+esp-idf-svc = "0.54.2"

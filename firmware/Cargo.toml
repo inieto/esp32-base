@@ -2,23 +2,89 @@
 name = "esp32-base-firmware"
 description = "Reference firmware: the only place that knows the concrete adapters"
 version = "0.0.1"
-edition = "2021"
-rust-version = "1.82"
+edition = "2024"
+rust-version = "1.92"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/inieto/esp32-base"
 publish = false
 
 # Its own workspace: see the note in the root Cargo.toml.
 [workspace]
+resolver = "3"
+members = ["../crates/adapters-idf"]
+
+
+# The same rules as in the root Cargo.toml, but `unsafe_code` is only `deny`, for the sake of
+# crates/adapters-idf. Everything else forbids it with `#![forbid(unsafe_code)]`.
+[workspace.lints.rust]
+# Groups go first, with a lower priority, so that single lints can change them.
+future_incompatible = { level = "deny", priority = -1 }
+nonstandard_style = { level = "deny", priority = -1 }
+rust_2018_idioms = { level = "deny", priority = -1 }
+unused = { level = "deny", priority = -1 }
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "deny"
+missing_docs = "deny"
+let_underscore_drop = "deny"
+trivial_casts = "deny"
+trivial_numeric_casts = "deny"
+unreachable_pub = "deny"
+unused_lifetimes = "deny"
+unused_qualifications = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+# Exceptions: `#[expect(lint, reason = "...")]`, never `allow`.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# No hidden panics.
+expect_used = "deny"
+exit = "deny"
+get_unwrap = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+panic_in_result_fn = "deny"
+string_slice = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+unwrap_used = "deny"
+# Numbers that overflow or lose data.
+arithmetic_side_effects = "deny"
+as_conversions = "deny"
+float_cmp_const = "deny"
+# Memory and unsafe.
+mem_forget = "deny"
+multiple_unsafe_ops_per_block = "deny"
+undocumented_unsafe_blocks = "deny"
+unnecessary_safety_comment = "deny"
+# Errors that get lost.
+let_underscore_must_use = "deny"
+map_err_ignore = "deny"
+unused_result_ok = "deny"
+# Leftovers.
+dbg_macro = "deny"
 
 [[bin]]
 name = "esp32-base-firmware"
 harness = false
 
+[lints]
+workspace = true
+
 [profile.release]
 opt-level = "s"
 lto = "fat"
 codegen-units = 1
+# Rust ignores overflows in release builds unless told otherwise.
+overflow-checks = true
+
+# Not in the dependencies: it takes 46 KiB of flash with Matter. Out of bounds accesses are
+# always checked, everywhere.
+[profile.release.package."*"]
+overflow-checks = false
 
 [profile.dev]
 opt-level = "z"
@@ -26,7 +92,12 @@ opt-level = "z"
 [dependencies]
 esp32-base-core = { path = "../crates/core" }
 esp-idf-svc = "0.54.2"
-log = "0.4"
+# Leaves the debug and trace messages out of the image.
+log = { version = "0.4", features = ["release_max_level_info"] }
+
+# Only the probes in examples/ use it for now.
+[dev-dependencies]
+esp32-base-adapters-idf = { path = "../crates/adapters-idf" }
 
 [build-dependencies]
 embuild = "0.33.7"

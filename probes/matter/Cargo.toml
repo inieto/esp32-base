@@ -1,0 +1,98 @@
+[package]
+name = "matter-probe"
+description = "Phase 1 probe: a Matter light, to measure its memory"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Its own workspace, so that the firmware does not depend on Matter before it is decided.
+[workspace]
+resolver = "3"
+
+[workspace.lints.rust]
+# Groups go first, with a lower priority, so that single lints can change them.
+future_incompatible = { level = "deny", priority = -1 }
+nonstandard_style = { level = "deny", priority = -1 }
+rust_2018_idioms = { level = "deny", priority = -1 }
+unused = { level = "deny", priority = -1 }
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "deny"
+missing_docs = "deny"
+let_underscore_drop = "deny"
+trivial_casts = "deny"
+trivial_numeric_casts = "deny"
+unreachable_pub = "deny"
+unused_lifetimes = "deny"
+unused_qualifications = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+# Exceptions: `#[expect(lint, reason = "...")]`, never `allow`.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# No hidden panics.
+expect_used = "deny"
+exit = "deny"
+get_unwrap = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+panic_in_result_fn = "deny"
+string_slice = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+unwrap_used = "deny"
+# Numbers that overflow or lose data.
+arithmetic_side_effects = "deny"
+as_conversions = "deny"
+float_cmp_const = "deny"
+# Memory and unsafe.
+mem_forget = "deny"
+multiple_unsafe_ops_per_block = "deny"
+undocumented_unsafe_blocks = "deny"
+unnecessary_safety_comment = "deny"
+# Errors that get lost.
+let_underscore_must_use = "deny"
+map_err_ignore = "deny"
+unused_result_ok = "deny"
+# Leftovers.
+dbg_macro = "deny"
+
+[lints]
+workspace = true
+
+[features]
+# BLE first and WiFi afterwards, instead of both at once.
+serial-commissioning = []
+# WiFi only, as when the light is already in a home. It has no home here, so it stays offline.
+operational = []
+
+[profile.release]
+# "s" leaves 13 % of the partition free on the C3, below the 15 % we want. "z" leaves 16 %.
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+# Rust ignores overflows in release builds unless told otherwise.
+overflow-checks = true
+
+# Not in the dependencies: it takes 46 KiB of flash with Matter. Out of bounds accesses are
+# always checked, everywhere.
+[profile.release.package."*"]
+overflow-checks = false
+
+[dependencies]
+esp32-base-adapters-idf = { path = "../../crates/adapters-idf" }
+anyhow = "1"
+embassy-time-queue-utils = { version = "0.3", features = ["generic-queue-64"] }
+esp-idf-svc = { version = "0.54.2", features = ["critical-section"] }
+# Leaves the debug and trace messages out of the image.
+log = { version = "0.4", features = ["release_max_level_info"] }
+rand = "0.10"
+rs-matter-espidf = "0.2.0"
+
+[build-dependencies]
+embuild = "0.33.7"

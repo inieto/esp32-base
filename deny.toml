@@ -16,10 +16,19 @@ allow = [
     "Unlicense",
     "Zlib",
 ]
+# Weak copyleft, file by file. Only a code generator that rs-matter runs on the computer uses
+# them: they do not end up in the image.
+exceptions = [
+    { allow = ["MPL-2.0"], crate = "brownstone" },
+    { allow = ["MPL-2.0"], crate = "indent_write" },
+    { allow = ["MPL-2.0"], crate = "nom-supreme" },
+]
 
 [bans]
-multiple-versions = "allow"
-wildcards = "allow"
+multiple-versions = "warn"
+wildcards = "deny"
+# Our own crates depend on each other by path.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

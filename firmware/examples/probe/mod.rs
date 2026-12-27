@@ -6,24 +6,19 @@ use std::net::TcpStream;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use esp_idf_svc::sys;
+use esp32_base_adapters_idf::heap::{Heap, LocalMinimum};
 
-pub const PAGE: [u8; 8 * 1024] = [b'x'; 8 * 1024];
+pub(crate) const PAGE: [u8; 8 * 1024] = [b'x'; 8 * 1024];
 /// Each request takes two sockets, because the board is both ends, and there are ten.
 const PARALLEL_REQUESTS: usize = 3;
 const LOAD: Duration = Duration::from_secs(20);
 
-pub fn measure(stage: &str) {
-    let caps = sys::MALLOC_CAP_INTERNAL | sys::MALLOC_CAP_8BIT;
-    // SAFETY: these functions only read the state of the heap.
-    let (free, min, largest) = unsafe {
-        (
-            sys::heap_caps_get_free_size(caps),
-            sys::heap_caps_get_minimum_free_size(caps),
-            sys::heap_caps_get_largest_free_block(caps),
-        )
-    };
-    println!("MEASURE,{stage},{free},{min},{largest}");
+pub(crate) fn measure(stage: &str) {
+    let heap = Heap::now();
+    println!(
+        "MEASURE,{stage},{},{},{}",
+        heap.free, heap.minimum, heap.largest_block
+    );
 }
 
 /// Opens every connection before reading any answer, so that they overlap.
@@ -35,31 +30,31 @@ fn request_pages() -> Result<usize, Box<dyn Error>> {
         stream.write_all(b"GET / HTTP/1.1\r\nHost: probe\r\nConnection: close\r\n\r\n")?;
         streams.push(stream);
     }
-    let mut complete = 0;
+    let mut complete: usize = 0;
     for mut stream in streams {
-        let (mut total, mut buf) = (0, [0; 512]);
+        let (mut total, mut buf) = (0_usize, [0; 512]);
         while total < PAGE.len() {
             match stream.read(&mut buf)? {
                 0 => break,
-                n => total += n,
+                n => total = total.saturating_add(n),
             }
         }
-        complete += usize::from(total >= PAGE.len());
+        complete = complete.saturating_add(usize::from(total >= PAGE.len()));
     }
     Ok(complete)
 }
 
 /// Requests pages for a while. `each_round` runs between rounds.
-pub fn load(stage: &str, mut each_round: impl FnMut()) {
-    // SAFETY: it only resets the statistics of the heap.
-    unsafe { sys::heap_caps_monitor_local_minimum_free_size_start() };
-    let (start, mut requests, mut complete, mut errors) = (Instant::now(), 0, 0, 0);
+pub(crate) fn load(stage: &str, mut each_round: impl FnMut()) -> Result<(), Box<dyn Error>> {
+    let _minimum = LocalMinimum::start()?;
+    let start = Instant::now();
+    let (mut requests, mut complete, mut errors) = (0_usize, 0_usize, 0_u32);
     while start.elapsed() < LOAD {
-        requests += PARALLEL_REQUESTS;
+        requests = requests.saturating_add(PARALLEL_REQUESTS);
         match request_pages() {
-            Ok(n) => complete += n,
+            Ok(n) => complete = complete.saturating_add(n),
             Err(error) => {
-                errors += 1;
+                errors = errors.saturating_add(1);
                 log::warn!("round failed: {error}");
             }
         }
@@ -68,6 +63,5 @@ pub fn load(stage: &str, mut each_round: impl FnMut()) {
     }
     measure(stage);
     println!("LOAD,{requests},{complete},{errors}");
-    // SAFETY: as above.
-    unsafe { sys::heap_caps_monitor_local_minimum_free_size_stop() };
+    Ok(())
 }

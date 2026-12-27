@@ -5,7 +5,7 @@ updates:
     schedule: { interval: monthly }
     groups: { actions: { patterns: ["*"] } }
   - package-ecosystem: cargo
-    directories: [/, /firmware]
+    directories: [/, /firmware, /probes/matter]
     schedule: { interval: monthly }
     groups: { cargo: { patterns: ["*"] } }
     ignore:

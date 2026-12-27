@@ -1,0 +1,2 @@
+# Names, not code, so they need no backticks in the documentation.
+doc-valid-idents = ["WiFi", "NimBLE", ".."]

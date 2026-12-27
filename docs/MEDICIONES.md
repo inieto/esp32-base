@@ -12,9 +12,13 @@ Partición de 1920 KiB. Con el 15 % reservado, el máximo es 1632 KiB. Sólo com
 
 | Chip | Mínimo | WiFi + web | WiFi + web + BLE | Queda hasta el máximo |
 |---|--:|--:|--:|--:|
-| C3 | 336 | 1003 | 1228 | 404 |
-| ESP32 | 337 | 969 | 1169 | 463 |
-| S3 | 360 | 960 | 1158 | 474 |
+| C3 | 195 | 858 | 1085 | 547 |
+| ESP32 | 187 | 816 | 1017 | 615 |
+| S3 | 210 | 809 | 1008 | 624 |
+
+Son entre 143 y 153 KiB menos que en la primera medición. `std` ya no incluye su lector de símbolos,
+que en la placa no encuentra nada, y los mensajes de log de depuración quedan fuera de la imagen. La
+RAM de las secciones 1 a 3 se midió antes de ese cambio.
 
 ### RAM en un ESP32-WROOM-32
 
@@ -83,18 +87,44 @@ conexión TLS tardó 0,6 s. La imagen ocupa 1067 KiB, 98 más que sin MQTT.
 
 - MQTT con TLS cuesta unos 40 KB de RAM mientras está conectado.
 
-## Estimación para Matter en el ESP32
+## 4. Matter (2026-12-27)
 
-Resta los 80 KB que declara `rs-matter` al mínimo medido. **Es una cuenta, no una medición.**
+Una luz con `rs-matter` y la identidad de prueba. **Todavía no se agregó a Google Home**: la placa se
+anuncia y espera.
 
-| Combinación | Mínimo medido | Con Matter | Meta de 40 KB |
+### Flash
+
+| Chip | Matter + web, sin BLE | Matter + web + BLE | Libre | Meta: 15 % |
+|---|--:|--:|--:|:-:|
+| C3 | – | 1611 | 16 % | ✅ justo |
+| ESP32 | 1424 | 1602 | 17 % | ✅ |
+
+En el S3, con una optimización menor (`opt-level = "s"`), ocupa 1600 KiB: 17 % libre. En el C3 esa
+misma opción deja 13 %, por eso se usa `"z"`. C3 y S3 sólo están compilados.
+
+### RAM en el ESP32
+
+| Momento | Libre | Mínimo con carga web | Meta: 40 KB |
 |---|--:|--:|:-:|
-| Web, con BLE liberado | 157 | 77 | ✅ |
-| Web + MQTT con TLS, sin BLE | 126 | 46 | ✅ justo |
-| Web + BLE | 77 | −3 | ❌ |
+| Uso normal: Matter + web, sin BLE | 107 468 | 72 972 | ✅ |
+| Emparejando, primero BLE y después WiFi, sin web | 73 700 | – | ✅ |
+| Emparejando, BLE y WiFi a la vez, sin web | 38 420 | – | ❌ por poco |
+| Emparejando, BLE y WiFi a la vez, con web | 27 656 | 320 | ❌ |
 
-Lo crítico es el momento de agregar el equipo a Google Home, que usa Matter, WiFi y BLE a la vez. Ahí
-la web tendrá que estar apagada o reducida.
+- La carga fue de 20 segundos: 495 de 495 pedidos en uso normal y 78 de 78 durante el emparejamiento.
+  En tres corridas de este último caso el mínimo fue de 152 a 1256 bytes: **está al borde de fallar**.
+- **La web tiene que estar apagada durante el emparejamiento.**
+- La pila de Matter ocupa 71 KB (83 KB si empareja en serie) y el resto son tareas y conexiones.
+- Emparejar en serie deja más margen, pero `rs-matter` avisa que Alexa no lo admite. Falta probar si
+  Google Home sí.
+
+### Qué no cubre
+
+- Falta la RAM durante un emparejamiento real y con un hogar conectado, que suma sesiones cifradas.
+- El uso normal se midió sin unirse a una red y con una imagen sin BLE. En la imagen completa hay que
+  liberar la memoria de BLE después de emparejar (sección 2).
+- Matter y MQTT a la vez. Restando los 40 KB de MQTT al mínimo quedarían 33 KB, por debajo de la meta.
+  **Es una cuenta, no una medición.**
 
 ## Cómo repetirlo
 
@@ -110,4 +140,7 @@ Para MQTT hacen falta `private/wifi.env`, con `WIFI_SSID` y `WIFI_PASS`, y el br
 `tools/mqtt_broker.sh IP_DE_LA_MAC`. **La clave de WiFi queda dentro de la imagen**: al terminar hay que
 borrar la placa y `firmware/target/mqtt-*`.
 
-El código está en [`firmware/examples`](../firmware/examples).
+Para Matter las variantes son `matter`, `matter-operational` y `matter-serial`.
+
+El código está en [`firmware/examples`](../firmware/examples) y [`probes/matter`](../probes/matter). El que
+apaga y enciende BLE (sección 2) está en el commit `a69b1a6`.

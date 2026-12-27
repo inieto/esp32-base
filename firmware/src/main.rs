@@ -1,3 +1,6 @@
+//! Reference firmware: the only place that knows the concrete adapters.
+#![forbid(unsafe_code)]
+
 use esp32_base_core::BuildInfo;
 
 #[cfg(esp32)]

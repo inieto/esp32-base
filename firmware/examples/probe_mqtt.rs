@@ -3,6 +3,7 @@
 //! It joins a real network and talks to `tools/mqtt_broker.sh`. The credentials end up in the
 //! image, so erase the board afterwards. Build it with `tools/build.sh CHIP mqtt`, which takes
 //! them from `private/wifi.env`.
+#![forbid(unsafe_code)]
 
 mod probe;
 
@@ -13,16 +14,17 @@ use std::time::{Duration, Instant};
 
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::peripherals::Peripherals;
-use esp_idf_svc::http::server::{Configuration as HttpConfiguration, EspHttpServer};
 use esp_idf_svc::http::Method;
+use esp_idf_svc::http::server::{Configuration as HttpConfiguration, EspHttpServer};
 use esp_idf_svc::io::Write as _;
 use esp_idf_svc::mqtt::client::{EspMqttClient, EventPayload, MqttClientConfiguration, QoS};
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::sys;
 use esp_idf_svc::tls::X509;
 use esp_idf_svc::wifi::{AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi};
+use esp32_base_adapters_idf::heap::LocalMinimum;
 
-use probe::{load, measure, PAGE};
+use probe::{PAGE, load, measure};
 
 static CONNECTED: AtomicBool = AtomicBool::new(false);
 static ACKNOWLEDGED: AtomicU32 = AtomicU32::new(0);
@@ -40,8 +42,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         events,
     )?;
     wifi.set_configuration(&Configuration::Client(ClientConfiguration {
-        ssid: env!("WIFI_SSID").try_into().map_err(|_| "ssid")?,
-        password: env!("WIFI_PASS").try_into().map_err(|_| "password")?,
+        ssid: env!("WIFI_SSID").try_into()?,
+        password: env!("WIFI_PASS").try_into()?,
         auth_method: AuthMethod::WPA2Personal,
         ..Default::default()
     }))?;
@@ -59,8 +61,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     })?;
     measure("web");
 
-    // SAFETY: it only resets the statistics of the heap.
-    unsafe { sys::heap_caps_monitor_local_minimum_free_size_start() };
+    let handshake = LocalMinimum::start()?;
     let start = Instant::now();
     let mut client = EspMqttClient::new_cb(
         env!("MQTT_URL"),
@@ -83,17 +84,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     println!("MQTT,connected,{} ms", start.elapsed().as_millis());
     measure("tls-handshake");
-    // SAFETY: as above.
-    unsafe { sys::heap_caps_monitor_local_minimum_free_size_stop() };
+    drop(handshake);
 
-    let mut sent = 0;
+    let mut sent: u32 = 0;
     load("load", || {
         let payload = [b'm'; 256];
         match client.publish("esp32-base/probe", QoS::AtLeastOnce, false, &payload) {
-            Ok(_) => sent += 1,
+            Ok(_) => sent = sent.saturating_add(1),
             Err(error) => println!("MQTT,publish,{error}"),
         }
-    });
+    })?;
 
     sleep(Duration::from_secs(3));
     println!("MQTT,{sent},{}", ACKNOWLEDGED.load(Ordering::Relaxed));
