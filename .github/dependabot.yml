@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ["*"] } }
+  - package-ecosystem: cargo
+    directories: [/, /firmware]
+    schedule: { interval: monthly }
+    groups: { cargo: { patterns: ["*"] } }
+    ignore:
+      # esp-idf-sys 0.39.0 does not build with newer versions (esp-rs/esp-idf#673).
+      - dependency-name: libc
+      - dependency-name: rustix

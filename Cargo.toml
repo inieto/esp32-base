@@ -1,0 +1,17 @@
+# Host workspace: everything here builds and is tested on a computer.
+# `firmware/` is a separate workspace because it needs other toolchains and targets.
+[workspace]
+resolver = "2"
+members = ["crates/core"]
+exclude = ["firmware"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+rust-version = "1.82"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/inieto/esp32-base"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

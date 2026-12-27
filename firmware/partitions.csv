@@ -1,0 +1,9 @@
+# 4 MB layout with two OTA slots of 1.875 MB. Provisional until phase 1 measures Matter:
+# an OTA update cannot change it, so it must be final before the first real device.
+# Name,   Type, SubType,  Offset,   Size
+otadata,  data, ota,      0x9000,   0x2000
+phy_init, data, phy,      0xb000,   0x1000
+ota_0,    app,  ota_0,    0x10000,  0x1E0000
+ota_1,    app,  ota_1,    0x1F0000, 0x1E0000
+coredump, data, coredump, 0x3D0000, 0x10000
+nvs,      data, nvs,      0x3E0000, 0x20000

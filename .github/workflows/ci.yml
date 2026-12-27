@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  core:
+    name: core (host)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal -c clippy -c rustfmt -t riscv32imc-unknown-none-elf
+      - run: cargo +stable fmt --check
+      - run: cargo +stable fmt --check --manifest-path firmware/Cargo.toml
+      - run: cargo +stable clippy --all-targets --locked -- -D warnings
+      - run: cargo +stable test --locked
+      # This target has no std: it proves that the core does not need one.
+      - run: cargo +stable build -p esp32-base-core --locked --target riscv32imc-unknown-none-elf
+
+  dependencies:
+    name: licenses and advisories (${{ matrix.manifest }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        manifest: [Cargo.toml, firmware/Cargo.toml]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: ${{ matrix.manifest }}
+          command: check --config deny.toml
+
+  firmware:
+    name: firmware (${{ matrix.chip }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        chip: [c3, esp32, s3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            firmware/.embuild
+          key: firmware-${{ matrix.chip }}-${{ hashFiles('firmware/Cargo.lock', 'firmware/.cargo/config.toml', 'tools/build.sh') }}
+      - name: Install Rust for RISC-V
+        if: matrix.chip == 'c3'
+        run: rustup toolchain install nightly-2026-10-19 --profile minimal -c rust-src
+      - name: Install Rust for Xtensa
+        if: matrix.chip != 'c3'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ESPUP_SHA256: f31411c64dffff4da0f0e23c432b9a5fda48942ff8695b8b21009ceb7007bcc0
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/espup" https://github.com/esp-rs/espup/releases/download/v0.19.0/espup-x86_64-unknown-linux-gnu
+          echo "$ESPUP_SHA256  $RUNNER_TEMP/espup" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/espup"
+          "$RUNNER_TEMP/espup" install --targets esp32,esp32s3 --std --toolchain-version 1.100.0.0 --export-file "$RUNNER_TEMP/export-esp.sh"
+          sed -n 's/^export LIBCLANG_PATH="\(.*\)"$/LIBCLANG_PATH=\1/p' "$RUNNER_TEMP/export-esp.sh" >> "$GITHUB_ENV"
+      - run: cargo install ldproxy --version 0.3.5 --locked
+      - run: tools/build.sh ${{ matrix.chip }}

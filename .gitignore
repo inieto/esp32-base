@@ -1,0 +1,12 @@
+target/
+firmware/.embuild/
+firmware/sdkconfig
+firmware/sdkconfig.old
+.DS_Store
+
+# Never commit secrets or device backups
+private/
+.env
+*.pem
+*.key
+*-respaldo-*.yaml

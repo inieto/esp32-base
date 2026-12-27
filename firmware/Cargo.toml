@@ -1,0 +1,32 @@
+[package]
+name = "esp32-base-firmware"
+description = "Reference firmware: the only place that knows the concrete adapters"
+version = "0.0.1"
+edition = "2021"
+rust-version = "1.82"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/inieto/esp32-base"
+publish = false
+
+# Its own workspace: see the note in the root Cargo.toml.
+[workspace]
+
+[[bin]]
+name = "esp32-base-firmware"
+harness = false
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+
+[profile.dev]
+opt-level = "z"
+
+[dependencies]
+esp32-base-core = { path = "../crates/core" }
+esp-idf-svc = "0.54.2"
+log = "0.4"
+
+[build-dependencies]
+embuild = "0.33.7"
