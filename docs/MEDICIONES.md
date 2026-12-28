@@ -8,7 +8,7 @@ en el peor momento.
 
 ### Flash
 
-Partición de 1920 KiB. Con el 15 % reservado, el máximo es 1632 KiB. Sólo compilado, salvo el ESP32.
+Partición de 1920 KiB. Con el 15 % reservado, el máximo es 1632 KiB. El S3 sólo está compilado.
 
 | Chip | Mínimo | WiFi + web | WiFi + web + BLE | Queda hasta el máximo |
 |---|--:|--:|--:|--:|
@@ -43,7 +43,7 @@ BLE, sin reinicios.
   el mínimo ya es de 77 KB.
 - Sin BLE el mínimo es de 164 KB: quedarían unos 84 KB, por encima de la meta. La salida probable es
   usar BLE sólo durante la configuración inicial, como ya prevé el plan.
-- El C3 tiene otra memoria. **Estos números de RAM no valen para él.**
+- El C3 tiene otra memoria: sus números están en la sección 5.
 
 ### Qué no cubre
 
@@ -100,7 +100,7 @@ anuncia y espera.
 | ESP32 | 1424 | 1602 | 17 % | ✅ |
 
 En el S3, con una optimización menor (`opt-level = "s"`), ocupa 1600 KiB: 17 % libre. En el C3 esa
-misma opción deja 13 %, por eso se usa `"z"`. C3 y S3 sólo están compilados.
+misma opción deja 13 %, por eso se usa `"z"`. El S3 sólo está compilado.
 
 ### RAM en el ESP32
 
@@ -125,6 +125,29 @@ misma opción deja 13 %, por eso se usa `"z"`. C3 y S3 sólo están compilados.
   liberar la memoria de BLE después de emparejar (sección 2).
 - Matter y MQTT a la vez. Restando los 40 KB de MQTT al mínimo quedarían 33 KB, por debajo de la meta.
   **Es una cuenta, no una medición.**
+
+## 5. RAM en un ESP32-C3 (2026-12-28)
+
+Placa con ESP32-C3 revisión 0.4 y 4 MB de flash. RAM interna libre, en bytes. Cada carga dura 20
+segundos y se respondieron todos los pedidos, salvo donde se indica.
+
+| Situación | Libre | Mínimo con carga web | Meta: 40 KB |
+|---|--:|--:|:-:|
+| WiFi + web | 194 696 | 161 932 | ✅ |
+| WiFi + web + BLE | 101 636 | 68 864 | ✅ |
+| Lo mismo, con BLE ya apagado | 167 932 | 135 116 | ✅ |
+| Uso normal: Matter + web, sin BLE | 104 416 | 71 576 | ✅ |
+| Emparejando, primero BLE y después WiFi, sin web | 60 464 | – | ✅ |
+| Emparejando, BLE y WiFi a la vez, sin web | 22 432 | – | ❌ |
+| Emparejando, BLE y WiFi a la vez, con web | 11 640 | se cuelga | ❌ |
+
+- **En uso normal el C3 rinde casi como el ESP32**: 72 KB libres contra 73.
+- **Emparejar con BLE y WiFi a la vez no cumple la meta**: deja 22 KB, contra 38 en el ESP32. Con la web
+  cargada se colgó en dos de dos intentos, sin error ni reinicio.
+- Apagar BLE devuelve 66 KB.
+- El C3 cumple las dos metas sólo si empareja en serie, primero BLE y después WiFi. **Falta comprobar que
+  Google Home lo admita.** De eso depende la decisión del [ADR 0004](adr/0004-matter-first.md).
+- Valen los límites de la sección 4: no hubo un emparejamiento real. Falta MQTT con TLS en el C3.
 
 ## Cómo repetirlo
 
