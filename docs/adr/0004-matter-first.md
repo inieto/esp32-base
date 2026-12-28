@@ -1,6 +1,6 @@
 # 0004. Matter first, MQTT optional
 
-Accepted, 2026-12-27. The C3 part depends on the phase 1 measurements.
+Accepted, 2026-12-27. The C3 part is settled in [0007](0007-matter-on-the-c3.md).
 
 **Context.** The target home has Google Home speakers and no Home Assistant.
 

@@ -451,6 +451,7 @@ las dependencias, crear el repo, CI, `AGENTS.md` y los primeros ADRs.
 
 Resultados: [MEDICIONES.md](MEDICIONES.md). Hechas la primera y la tercera, en un ESP32 y
 un C3. De la segunda está medida la memoria; falta Google Home.
+Matter queda en el C3 ([ADR 0007](adr/0007-matter-on-the-c3.md)).
 
 Se repite la segunda en la Heltec. **Punto de decisión:** Matter en el C3 se confirma si entra en la
 partición de 1,875 MB con al menos 15 % libre, y si quedan 40 KB de RAM libres en el peor momento.

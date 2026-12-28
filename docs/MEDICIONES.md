@@ -96,7 +96,7 @@ anuncia y espera.
 
 | Chip | Matter + web, sin BLE | Matter + web + BLE | Libre | Meta: 15 % |
 |---|--:|--:|--:|:-:|
-| C3 | – | 1611 | 16 % | ✅ justo |
+| C3 | 1398 | 1608 | 16 % | ✅ justo |
 | ESP32 | 1424 | 1602 | 17 % | ✅ |
 
 En el S3, con una optimización menor (`opt-level = "s"`), ocupa 1600 KiB: 17 % libre. En el C3 esa
@@ -131,28 +131,49 @@ misma opción deja 13 %, por eso se usa `"z"`. El S3 sólo está compilado.
 Placa con ESP32-C3 revisión 0.4 y 4 MB de flash. RAM interna libre, en bytes. Cada carga dura 20
 segundos y se respondieron todos los pedidos, salvo donde se indica.
 
-| Situación | Libre | Mínimo con carga web | Meta: 40 KB |
-|---|--:|--:|:-:|
-| WiFi + web | 194 696 | 161 932 | ✅ |
-| WiFi + web + BLE | 101 636 | 68 864 | ✅ |
-| Lo mismo, con BLE ya apagado | 167 932 | 135 116 | ✅ |
-| WiFi + web + MQTT con TLS, sin BLE | 159 552 | 111 048 | ✅ |
-| Uso normal: Matter + web, sin BLE | 104 416 | 71 576 | ✅ |
-| Emparejando, primero BLE y después WiFi, sin web | 60 464 | – | ✅ |
-| Emparejando, BLE y WiFi a la vez, sin web | 22 432 | – | ❌ |
-| Emparejando, BLE y WiFi a la vez, con web | 11 640 | se cuelga | ❌ |
+En el C3, el código que corre desde la RAM le quita lugar a los datos. El **ajuste**
+([`sdkconfig.defaults.esp32c3`](../firmware/sdkconfig.defaults.esp32c3)) pasa a la flash el de WiFi,
+FreeRTOS y el heap, y baja los buffers fijos de WiFi de 10 a 6.
 
-- **En uso normal el C3 rinde casi como el ESP32**: 72 KB libres contra 73.
-- **Emparejar con BLE y WiFi a la vez no cumple la meta**: deja 22 KB, contra 38 en el ESP32. Con la web
-  cargada se colgó en dos de dos intentos, sin error ni reinicio.
-- Apagar BLE devuelve 66 KB.
-- MQTT con TLS se midió en una red real: 375 de 375 pedidos y 125 de 125 mensajes confirmados. La
-  conexión tardó 0,8 s. Cuesta 40 KB conectado, y el mínimo con carga baja 51 KB.
-- Matter y MQTT a la vez dejarían entre 20 y 32 KB, por debajo de la meta. **Es una cuenta, no una
-  medición.**
-- El C3 cumple las dos metas sólo si empareja en serie, primero BLE y después WiFi. **Falta comprobar que
-  Google Home lo admita.** De eso depende la decisión del [ADR 0004](adr/0004-matter-first.md).
+| Situación | Libre, sin ajuste | Mínimo con carga | Libre, con ajuste | Mínimo con carga |
+|---|--:|--:|--:|--:|
+| WiFi + web | 194 696 | 161 932 | – | – |
+| WiFi + web + BLE | 101 636 | 68 864 | 146 244 | 113 392 |
+| Lo mismo, con BLE ya apagado | 167 932 | 135 116 | 212 272 | 179 600 |
+| WiFi + web + MQTT con TLS, sin BLE | 158 876 | 122 508 | 203 380 | 169 172 |
+| Uso normal: Matter + web, sin BLE | 104 416 | 71 576 | 151 700 | **118 380** |
+| Emparejando, BLE y WiFi a la vez, sin web | 22 432 | – | **70 096** | – |
+| Emparejando, BLE y WiFi a la vez, con web | 11 640 | se cuelga | 59 304 | 26 476 |
+| Emparejando, primero BLE y después WiFi, sin web | 60 464 | – | – | – |
+
+- **El ajuste devuelve entre 44 y 48 KB** y cumple la meta de 40 KB en todos los casos, menos con la web
+  cargada durante el emparejamiento. Ahí hay que apagarla.
+- Ya no hace falta emparejar en serie, primero BLE y después WiFi.
+- Matter y MQTT a la vez dejarían unos 65 KB. **Es una cuenta, no una medición.**
+- La imagen de Matter con web y BLE ocupa 1608 KiB: 16 % libre.
 - Valen los límites de la sección 4: no hubo un emparejamiento real.
+
+## 6. Velocidad por WiFi en el C3 (2026-12-28)
+
+La carga de las secciones anteriores no sale por la antena: la placa se pide páginas a sí misma. Aquí
+las pide una Mac por la red real, con MQTT conectado y la potencia de WiFi en 10 dBm. Dos vueltas sin el
+ajuste y tres con él, casi todas alternadas. Los valores son promedios.
+
+| | Sin ajuste | Con ajuste | Diferencia |
+|---|--:|--:|--:|
+| Página de 8 KB, mediana | 57 ms | 82 ms | 45 % más lento |
+| Tres páginas a la vez, mediana por página | 84 ms | 128 ms | 53 % más lento |
+| Bajada de 1 MB | 322 KiB/s | 257 KiB/s | 20 % menos |
+| Subida de 1 MB | 353 KiB/s | 274 KiB/s | 22 % menos |
+
+- Para configurar un equipo no se nota. Mandarle una imagen de 1608 KiB llevaría unos 6 segundos en
+  vez de 5, sin contar la escritura en flash.
+
+**La potencia de WiFi importa más que el ajuste.** Con los 20 dBm de fábrica y el router a −37 dBm,
+fallaron tres de cuatro vueltas, con y sin el ajuste: en dos el router echó a la placa (motivo 34, faltan
+confirmaciones) y en otra venció el saludo inicial (motivo 204). Con 10 dBm no hubo cortes en cinco vueltas y la bajada pasó de 82 a 257 KiB/s. Apagar el
+ahorro de energía evitó los cortes en dos vueltas, pero no mejoró la velocidad. Puede ser la antena, la
+cercanía o la alimentación por USB: no se distinguió. Por eso `tx_power_dbm` tiene que ser configurable.
 
 ## Cómo repetirlo
 
@@ -167,6 +188,8 @@ python tools/monitor.py PUERTO --until DONE
 Para MQTT hacen falta `private/wifi.env`, con `WIFI_SSID` y `WIFI_PASS`, y el broker de prueba:
 `tools/mqtt_broker.sh IP_DE_LA_MAC`. **La clave de WiFi queda dentro de la imagen**: al terminar hay que
 borrar la placa y `firmware/target/mqtt-*`.
+
+Con la sonda de MQTT andando, `tools/web_speed.py IP_DE_LA_PLACA` mide la velocidad desde otra máquina.
 
 Para Matter las variantes son `matter`, `matter-operational` y `matter-serial`.
 

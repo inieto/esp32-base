@@ -16,7 +16,7 @@ use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::peripherals::Peripherals;
 use esp_idf_svc::http::Method;
 use esp_idf_svc::http::server::{Configuration as HttpConfiguration, EspHttpServer};
-use esp_idf_svc::io::Write as _;
+use esp_idf_svc::io::{EspIOError, Write as _};
 use esp_idf_svc::mqtt::client::{EspMqttClient, EventPayload, MqttClientConfiguration, QoS};
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::sys;
@@ -25,6 +25,9 @@ use esp_idf_svc::wifi::{AuthMethod, BlockingWifi, ClientConfiguration, Configura
 use esp32_base_adapters_idf::heap::LocalMinimum;
 
 use probe::{PAGE, load, measure};
+
+/// One megabyte.
+const DOWNLOAD_PAGES: usize = 128;
 
 static CONNECTED: AtomicBool = AtomicBool::new(false);
 static ACKNOWLEDGED: AtomicU32 = AtomicU32::new(0);
@@ -58,6 +61,20 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut server = EspHttpServer::new(&HttpConfiguration::default())?;
     server.fn_handler("/", Method::Get, |request| {
         request.into_ok_response()?.write_all(&PAGE)
+    })?;
+    // For tools/web_speed.py, to measure the speed of the real network from a computer.
+    server.fn_handler("/download", Method::Get, |request| {
+        let mut response = request.into_ok_response()?;
+        for _ in 0..DOWNLOAD_PAGES {
+            response.write_all(&PAGE)?;
+        }
+        Ok::<(), EspIOError>(())
+    })?;
+    server.fn_handler("/upload", Method::Post, |mut request| {
+        let mut buffer = vec![0; 4096];
+        while request.read(&mut buffer)? > 0 {}
+        request.into_ok_response()?;
+        Ok::<(), EspIOError>(())
     })?;
     measure("web");
 
@@ -100,6 +117,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     measure("idle");
     println!("DONE");
     loop {
-        sleep(Duration::from_secs(60));
+        let _minimum = LocalMinimum::start()?;
+        sleep(Duration::from_secs(5));
+        measure("running");
     }
 }

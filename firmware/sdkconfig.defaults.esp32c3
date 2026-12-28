@@ -1,0 +1,9 @@
+# Added to sdkconfig.defaults on the C3, where code in RAM takes the place of data. These move it to
+# flash and use fewer fixed WiFi buffers. Matter needs it to pair (docs/MEDICIONES.md).
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+CONFIG_ESP_PHY_IRAM_OPT=n
+CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH=y
+CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
