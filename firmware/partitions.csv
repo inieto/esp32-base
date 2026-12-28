@@ -3,6 +3,8 @@
 # Name,   Type, SubType,  Offset,   Size
 otadata,  data, ota,      0x9000,   0x2000
 phy_init, data, phy,      0xb000,   0x1000
+# The names and the pairing code of this board, written by tools/flash.sh.
+identity, data, nvs,      0xc000,   0x4000
 ota_0,    app,  ota_0,    0x10000,  0x1E0000
 ota_1,    app,  ota_1,    0x1F0000, 0x1E0000
 coredump, data, coredump, 0x3D0000, 0x10000

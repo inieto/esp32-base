@@ -32,6 +32,7 @@ jobs:
       - run: cargo +stable fmt --check --manifest-path probes/matter/Cargo.toml
       - run: cargo +stable clippy --all-targets --locked -- -D warnings
       - run: cargo +stable test --locked
+      - run: python3 tools/test_identity.py
       # This target has no std: it proves that the core does not need one.
       - run: cargo +stable build -p esp32-base-core --locked --target riscv32imc-unknown-none-elf
 

@@ -22,7 +22,14 @@ else
 fi
 
 python "$IDF_PATH/components/partition_table/gen_esp32part.py" --quiet --flash-size 4MB partitions.csv "$out/partitions.bin"
+# The Matter light needs to know who it is. The image for each board is kept in private/boards/.
+identity=()
+case "${3:-}" in matter*)
+  board=$(python ../tools/identity.py "$1" "$port")
+  identity=(0xc000 "$board") ;;
+esac
 # An empty otadata makes the bootloader start the first slot.
 head -c 8192 /dev/zero | LC_ALL=C tr '\0' '\377' > "$out/otadata.bin"
 python -m esptool --chip "$mcu" --port "$port" --baud "${BAUD:-115200}" write_flash \
-  "$boot" "$out/bootloader.bin" 0x8000 "$out/partitions.bin" 0x9000 "$out/otadata.bin" 0x10000 "$image"
+  "$boot" "$out/bootloader.bin" 0x8000 "$out/partitions.bin" 0x9000 "$out/otadata.bin" 0x10000 "$image" \
+  ${identity[@]+"${identity[@]}"}

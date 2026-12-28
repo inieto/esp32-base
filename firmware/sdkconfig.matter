@@ -7,3 +7,13 @@ CONFIG_LWIP_MAX_SOCKETS=16
 # Matter has its own security on top of BLE.
 CONFIG_BT_NIMBLE_SECURITY_ENABLE=n
 CONFIG_BT_NIMBLE_GATT_CLIENT=n
+# In dBm. At 20 the router dropped our C3 board (docs/MEDICIONES.md). Only for the probe: the
+# firmware will have it as a setting.
+CONFIG_ESP_PHY_MAX_WIFI_TX_POWER=10
+# Networks with a user name, as in offices. A home has none, and it takes flash.
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
+# One line per BLE packet while pairing.
+CONFIG_BT_NIMBLE_LOG_LEVEL_WARNING=y
+# The printf in the ROM of the chip instead of a larger copy. It cannot print 64-bit numbers, which
+# only affects messages of the C code: Rust has its own.
+CONFIG_NEWLIB_NANO_FORMAT=y

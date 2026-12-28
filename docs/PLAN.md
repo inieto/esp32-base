@@ -269,7 +269,7 @@ compitiendo, un equipo nuevo ofrece uno solo: Matter si el módulo está incluid
 Espressif. El AP de rescate con la web funciona siempre, y un equipo configurado así puede sumarse
 después a Google Home.
 
-Aparte, BLE puede quedar activo como consola. El emparejamiento se elige: PIN al azar (con pantalla),
+Aparte, BLE puede quedar activo como consola, salvo en un C3 con Matter y web: no alcanza la RAM. El emparejamiento se elige: PIN al azar (con pantalla),
 PIN fijo propio del equipo, o sin PIN y sólo lectura.
 
 ### Canales abiertos y cifrados
@@ -450,8 +450,9 @@ las dependencias, crear el repo, CI, `AGENTS.md` y los primeros ADRs.
 3. WiFi + web + MQTT con TLS.
 
 Resultados: [MEDICIONES.md](MEDICIONES.md). Hechas la primera y la tercera, en un ESP32 y
-un C3. De la segunda está medida la memoria; falta Google Home.
-Matter queda en el C3 ([ADR 0007](adr/0007-matter-on-the-c3.md)).
+un C3. La segunda, en un C3 y casi completa.
+Matter queda en el C3 ([ADR 0007](adr/0007-matter-on-the-c3.md)). El 2026-12-28 se agregó a Google Home y
+prende un LED desde la app; falta probarlo por voz.
 
 Se repite la segunda en la Heltec. **Punto de decisión:** Matter en el C3 se confirma si entra en la
 partición de 1,875 MB con al menos 15 % libre, y si quedan 40 KB de RAM libres en el peor momento.

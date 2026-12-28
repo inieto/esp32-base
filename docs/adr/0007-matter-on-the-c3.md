@@ -1,25 +1,32 @@
 # 0007. Matter runs on the C3
 
-Accepted, 2026-12-28. It settles the open part of [0004](0004-matter-first.md). To be confirmed by
-adding a light to Google Home; if that fails, an S3 acts as a bridge.
+Accepted, 2026-12-28. It settles the open part of [0004](0004-matter-first.md). Confirmed the same day
+by adding a light to Google Home and switching the LED of the board from the app.
 
 **Context.** The limits were 15 % of the partition and 40 KB of RAM free at the worst moment. With the
 default settings of ESP-IDF, pairing over BLE and WiFi at once left 22 KB. On the C3, code that runs
 from RAM takes the place of data.
 
-**Decision.** Matter stays on the C3, with three conditions:
+**Decision.** Matter stays on the C3, with these conditions:
 
 - `sdkconfig.defaults.esp32c3` moves the code of WiFi, FreeRTOS and the heap from RAM to flash, and
   uses 6 fixed WiFi buffers instead of 10.
 - The web server is off while pairing.
-- Matter is built with `opt-level = "z"`.
+- The board pairs over BLE and then restarts without it. BLE only starts on a board with no home.
+- The Matter task has 20 KiB of stack. The 10 KiB of the upstream example overflow while signing.
+- Matter is built with `opt-level = "z"`, without enterprise WiFi and with the `printf` of the ROM.
+- Each board has a random pairing code, written when it is flashed and kept in `private/boards/`. The
+  names are in `firmware/identity.ini`.
 
 **Consequences.** Measured on a board ([details](../MEDICIONES.md)):
 
-- 118 KB of RAM free in normal use with the web, and 70 KB while pairing without it.
-- 16 % of the partition is free, just above the limit: there is little room for more features next to
-  Matter, web and BLE. CI builds that image and fails below 15 %.
+- At the worst moment, 78 KB of RAM free in a home with the web loaded, and 47 KB while pairing. With
+  BLE left on, the first one is 15 KB.
+- The image takes 1622 KiB of the 1632 allowed: there is no room for more features next to Matter, web
+  and BLE. CI builds that image and fails below 15 % free.
+- After pairing, the light is offline for about 45 seconds.
+- A BLE console or BLE sensors do not fit on a C3 with Matter and web.
 - Over WiFi, a page takes 82 ms instead of 57, and transfers are about a fifth slower.
 
-**Not known yet.** The RAM used by a real pairing and by the sessions of a home, and whether Matter and
-MQTT fit together.
+**Not known yet.** Voice control, days of use, more than one home or app at once, and whether Matter and
+MQTT fit together. There is no button to pair again yet: remove the light in the app and restart it.

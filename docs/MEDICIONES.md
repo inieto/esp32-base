@@ -89,8 +89,8 @@ conexión TLS tardó 0,6 s. La imagen ocupa 1067 KiB, 98 más que sin MQTT.
 
 ## 4. Matter (2026-12-27)
 
-Una luz con `rs-matter` y la identidad de prueba. **Todavía no se agregó a Google Home**: la placa se
-anuncia y espera.
+Una luz con `rs-matter` y la identidad de prueba, sin agregarla a Google Home: la placa se anuncia y
+espera. El emparejamiento real está en la sección 7.
 
 ### Flash
 
@@ -120,7 +120,7 @@ misma opción deja 13 %, por eso se usa `"z"`. El S3 sólo está compilado.
 
 ### Qué no cubre
 
-- Falta la RAM durante un emparejamiento real y con un hogar conectado, que suma sesiones cifradas.
+- Un emparejamiento real en el ESP32. En el C3 está en la sección 7.
 - El uso normal se midió sin unirse a una red y con una imagen sin BLE. En la imagen completa hay que
   liberar la memoria de BLE después de emparejar (sección 2).
 - Matter y MQTT a la vez. Restando los 40 KB de MQTT al mínimo quedarían 33 KB, por debajo de la meta.
@@ -151,7 +151,8 @@ FreeRTOS y el heap, y baja los buffers fijos de WiFi de 10 a 6.
 - Ya no hace falta emparejar en serie, primero BLE y después WiFi.
 - Matter y MQTT a la vez dejarían unos 65 KB. **Es una cuenta, no una medición.**
 - La imagen de Matter con web y BLE ocupa 1608 KiB: 16 % libre.
-- Valen los límites de la sección 4: no hubo un emparejamiento real.
+- Aquí no hubo un emparejamiento real, y la tarea de Matter tenía 10 KB de pila, que no alcanzan. **Los
+  números que valen para Matter son los de la sección 7.**
 
 ## 6. Velocidad por WiFi en el C3 (2026-12-28)
 
@@ -175,6 +176,31 @@ confirmaciones) y en otra venció el saludo inicial (motivo 204). Con 10 dBm no 
 ahorro de energía evitó los cortes en dos vueltas, pero no mejoró la velocidad. Puede ser la antena, la
 cercanía o la alimentación por USB: no se distinguió. Por eso `tx_power_dbm` tiene que ser configurable.
 
+## 7. Emparejamiento real con Google Home en el C3 (2026-12-28)
+
+La luz maneja el LED de la placa. Se agregó desde la app Google Home, con un Google Home Mini en la
+casa, el ajuste de la sección 5 y WiFi a 10 dBm. RAM interna libre, en bytes.
+
+| Momento | Libre | Mínimo | Meta: 40 KB |
+|---|--:|--:|:-:|
+| Esperando, BLE encendido | 61 264 | 61 080 | ✅ |
+| Emparejándose, sin web | 55 788 | 47 676 | ✅ |
+| En la casa, sin BLE | 121 540 | 108 848 | ✅ |
+| **En la casa, sin BLE y con la web cargada** | 111 132 | **78 396** | ✅ |
+| En la casa, con BLE encendido y la web cargada | 49 240 | 14 756 | ❌ |
+
+- **Hay que apagar BLE después de emparejar.** La placa se reinicia 15 segundos después y arranca sólo
+  con WiFi. La última fila es de la versión que no lo hacía.
+- El emparejamiento tardó unos 21 segundos. Después de reiniciar, el WiFi volvió en 6 segundos y Google
+  Home se reconectó a los 43.
+- **Los 10 KB de pila del ejemplo de `rs-matter-espidf` no alcanzan**: la placa se reinicia al firmar sus
+  credenciales, y la app se queda en "Generating Matter Credentials". Con 20 KB se usaron hasta 12.
+- La imagen ocupa 1622 KiB de los 1632 permitidos. Para que entrara se quitaron el WiFi con usuario y
+  contraseña, los mensajes de detalle de NimBLE y la copia de `printf`: se usa la de la ROM.
+- Carga web: 447 de 447 pedidos respondidos.
+
+Falta probar: el control por voz, varios días de uso, dos hogares o apps a la vez, y Matter con MQTT.
+
 ## Cómo repetirlo
 
 Con el entorno de ESP-IDF activo. `flash.sh` borra lo que tenga la placa.
@@ -191,7 +217,11 @@ borrar la placa y `firmware/target/mqtt-*`.
 
 Con la sonda de MQTT andando, `tools/web_speed.py IP_DE_LA_PLACA` mide la velocidad desde otra máquina.
 
-Para Matter las variantes son `matter`, `matter-operational` y `matter-serial`.
+Para Matter las variantes son `matter`, `matter-operational` y `matter-serial`. `flash.sh` escribe en la
+placa los nombres de [`identity.ini`](../firmware/identity.ini) y un código propio, y deja el QR en
+`private/boards/`. Google Home sólo la acepta si la cuenta tiene un proyecto en su
+[consola](https://console.home.google.com/projects) con una integración Matter de fabricante `0xFFF1` y
+producto `0x8001`.
 
 El código está en [`firmware/examples`](../firmware/examples) y [`probes/matter`](../probes/matter). El que
 apaga y enciende BLE (sección 2) está en el commit `a69b1a6`.
