@@ -136,6 +136,7 @@ segundos y se respondieron todos los pedidos, salvo donde se indica.
 | WiFi + web | 194 696 | 161 932 | ✅ |
 | WiFi + web + BLE | 101 636 | 68 864 | ✅ |
 | Lo mismo, con BLE ya apagado | 167 932 | 135 116 | ✅ |
+| WiFi + web + MQTT con TLS, sin BLE | 159 552 | 111 048 | ✅ |
 | Uso normal: Matter + web, sin BLE | 104 416 | 71 576 | ✅ |
 | Emparejando, primero BLE y después WiFi, sin web | 60 464 | – | ✅ |
 | Emparejando, BLE y WiFi a la vez, sin web | 22 432 | – | ❌ |
@@ -145,9 +146,13 @@ segundos y se respondieron todos los pedidos, salvo donde se indica.
 - **Emparejar con BLE y WiFi a la vez no cumple la meta**: deja 22 KB, contra 38 en el ESP32. Con la web
   cargada se colgó en dos de dos intentos, sin error ni reinicio.
 - Apagar BLE devuelve 66 KB.
+- MQTT con TLS se midió en una red real: 375 de 375 pedidos y 125 de 125 mensajes confirmados. La
+  conexión tardó 0,8 s. Cuesta 40 KB conectado, y el mínimo con carga baja 51 KB.
+- Matter y MQTT a la vez dejarían entre 20 y 32 KB, por debajo de la meta. **Es una cuenta, no una
+  medición.**
 - El C3 cumple las dos metas sólo si empareja en serie, primero BLE y después WiFi. **Falta comprobar que
   Google Home lo admita.** De eso depende la decisión del [ADR 0004](adr/0004-matter-first.md).
-- Valen los límites de la sección 4: no hubo un emparejamiento real. Falta MQTT con TLS en el C3.
+- Valen los límites de la sección 4: no hubo un emparejamiento real.
 
 ## Cómo repetirlo
 
