@@ -56,10 +56,17 @@ def qr_text(passcode, discriminator, discovery=DISCOVERY_BLE):
     return text
 
 
-def manual_code(passcode, discriminator):
-    """The 11 digits to type when there is no camera. The last one is a Verhoeff check digit."""
+def manual_code(passcode, discriminator, with_product=False):
+    """The digits to type when there is no camera. The last one is a Verhoeff check digit.
+
+    There are 11, or 21 with the vendor and the product. Google Home needs the 21 to add a light that
+    is already on the WiFi.
+    """
     short = discriminator >> 8
-    digits = f"{short >> 2}{(short & 3) << 14 | passcode & 0x3FFF:05}{passcode >> 14:04}"
+    digits = f"{with_product << 2 | short >> 2}"
+    digits += f"{(short & 3) << 14 | passcode & 0x3FFF:05}{passcode >> 14:04}"
+    if with_product:
+        digits += f"{VENDOR_ID:05}{PRODUCT_ID:05}"
 
     def times(a, b):
         if a < 5:
@@ -73,7 +80,8 @@ def manual_code(passcode, discriminator):
             value = (1, 5, 7, 6, 2, 8, 3, 0, 9, 4)[value]
         check = times(check, value)
     code = digits + str((0, 4, 3, 2, 1, 5, 6, 7, 8, 9)[check])
-    return f"{code[:4]}-{code[4:7]}-{code[7:]}"
+    text = f"{code[:4]}-{code[4:7]}-{code[7:11]}"
+    return f"{text}\n{code[11:16]}-{code[16:]}" if with_product else text
 
 
 def qr_modules(text):
@@ -159,7 +167,9 @@ def write_png(path, modules, code):
     """The QR with its margin, and below it the digits, ready to print."""
     scale, margin = 12, 4
     side = (len(modules) + 2 * margin) * scale
-    pixels = [bytearray(b"\xff" * side) for _ in range(side + 5 * scale)]
+    lines = code.split("\n")
+    dot = side // (max(map(len, lines)) * 4 + 6)
+    pixels = [bytearray(b"\xff" * side) for _ in range(side + 7 * dot * len(lines) + scale)]
 
     def square(top, left, edge):
         for row in pixels[top:top + edge]:
@@ -169,13 +179,13 @@ def write_png(path, modules, code):
         for x, dark in enumerate(line):
             if dark:
                 square((y + margin) * scale, (x + margin) * scale, scale)
-    dot = side // (len(code) * 4 + 6)
-    left = (side - (len(code) * 4 - 1) * dot) // 2
-    for i, char in enumerate(code):
-        for y, line in enumerate(GLYPHS[char]):
-            for x, mark in enumerate(line):
-                if mark == "1":
-                    square(side + y * dot, left + (i * 4 + x) * dot, dot)
+    for row, digits in enumerate(lines):
+        left = (side - (len(digits) * 4 - 1) * dot) // 2
+        for i, char in enumerate(digits):
+            for y, line in enumerate(GLYPHS[char]):
+                for x, mark in enumerate(line):
+                    if mark == "1":
+                        square(side + (row * 7 + y) * dot, left + (i * 4 + x) * dot, dot)
 
     def chunk(kind, data):
         checksum = zlib.crc32(kind + data)
@@ -251,7 +261,7 @@ def main():
         names |= read_wifi()
         board = board.with_name(f"{board.name}-wifi")
     text = qr_text(**code, discovery=DISCOVERY_IP if args.wifi else DISCOVERY_BLE)
-    number = manual_code(**code)
+    number = manual_code(**code, with_product=args.wifi)
     write_png(board.with_suffix(".png"), qr_modules(text), number)
     write_partition(board.with_suffix(".bin"), names, code)
     print(f"QR to pair it: {board.with_suffix('.png').relative_to(ROOT)}", file=sys.stderr)

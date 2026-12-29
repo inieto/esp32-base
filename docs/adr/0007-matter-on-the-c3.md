@@ -33,8 +33,9 @@ from RAM takes the place of data.
 **Not known yet.** Voice control, days of use, more than one home or app at once, and whether Matter and
 MQTT fit together.
 
-**Pairing without BLE (2026-12-29).** Google Home also adds the light when it is already on the WiFi, with
-an image that has no BLE. That image takes 1406 KiB, leaves 134 KB of RAM free while pairing, and needs no
-restart. It worked both times with the QR read by Google Lens. The 11-digit code typed in Google Home never
-found the board, although it is correct. It needs another way to enter the WiFi, such as a setup page on the board's own
-network. Which of the two a C3 uses by default is still open.
+**Pairing without BLE (2026-12-29).** Google Home also adds the light when it is already on the WiFi,
+with an image that has no BLE. That image takes 1406 KiB, leaves 134 KB of RAM free while pairing, and
+needs no restart. It worked both times with the QR read by Google Lens. It also worked with the 21-digit
+code, which has the vendor and the product, pasted in Google Home. The 11-digit code never worked, and a
+web page cannot open Google Home with an `MT:` link. It needs another way to enter the WiFi, such as a
+setup page on the board's own network. Which of the two a C3 uses by default is still open.

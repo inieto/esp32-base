@@ -218,8 +218,12 @@ no incluye BLE, y el QR indica que hay que buscarla en la red.
 
 - **Google Home la aceptó dos veces de dos con el QR leído con Google Lens.** Prende y apaga el LED desde
   la app.
-- **Con el código de 11 números, escrito en Google Home, no la encontró nunca.** El código es correcto:
-  coincide con el que calcula la placa.
+- **También la aceptó con el código de 21 números**, que incluye fabricante y producto. Se copia de una
+  página y se pega en la app, así que alcanza con un celular. Probado una vez.
+- **Con el código de 11 números no la agregó nunca**, aunque es correcto. La app la muestra como
+  dispositivo cercano y el celular la busca en la red, pero no llega a hablarle.
+- **No hay enlace directo desde una página.** Un enlace `MT:` en Chrome abre SmartThings en un Samsung.
+  Google Home y los servicios de Google no lo aceptan desde el navegador.
 - Antes, la app se había quedado buscando sin salir. No sabemos por qué.
 - Probado con un solo celular. Falta medir la RAM con la web cargada.
 

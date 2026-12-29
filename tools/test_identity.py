@@ -9,6 +9,7 @@ TEXT = "MT:-24J042C00KA0648G00"
 
 assert identity.qr_text(PASSCODE, DISCRIMINATOR) == TEXT
 assert identity.manual_code(PASSCODE, DISCRIMINATOR) == "3497-011-2332"
+assert identity.manual_code(PASSCODE, DISCRIMINATOR, True) == "7497-011-2336\n55213-27694"
 
 # The squares of a QR that a phone reads as TEXT.
 squares = "".join("01"[dark] for row in identity.qr_modules(TEXT) for dark in row)
