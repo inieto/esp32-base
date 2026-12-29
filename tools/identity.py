@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import struct
 import subprocess
 import sys
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # The test numbers of Matter. They must match the certificate in the firmware.
 VENDOR_ID, PRODUCT_ID = 0xFFF1, 0x8001
 DISCOVERY_BLE = 2
+DISCOVERY_IP = 4
 PARTITION_SIZE = 0x4000
 # The Matter specification does not allow these.
 WEAK_PASSCODES = {int(str(digit) * 8) for digit in range(10)} | {12345678, 87654321}
@@ -35,9 +37,9 @@ def new_passcode():
             return code
 
 
-def qr_text(passcode, discriminator):
+def qr_text(passcode, discriminator, discovery=DISCOVERY_BLE):
     """The content of the QR: 88 bits in base 38."""
-    fields = [(0, 3), (VENDOR_ID, 16), (PRODUCT_ID, 16), (0, 2), (DISCOVERY_BLE, 8),
+    fields = [(0, 3), (VENDOR_ID, 16), (PRODUCT_ID, 16), (0, 2), (discovery, 8),
               (discriminator, 12), (passcode, 27), (0, 4)]
     number = shift = 0
     for value, bits in fields:
@@ -205,6 +207,13 @@ def read_mac(port):
     return found[1].replace(":", "")
 
 
+def read_wifi():
+    """The network in private/wifi.env, by the names it has in the board."""
+    lines = (ROOT / "private/wifi.env").read_text().splitlines()
+    values = dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
+    return {key.lower(): "".join(shlex.split(values[key])) for key in ("WIFI_SSID", "WIFI_PASS")}
+
+
 def write_partition(path, names, code):
     rows = [("key", "type", "encoding", "value"), ("identity", "namespace", "", ""),
             *((key, "data", "string", value) for key, value in names.items()),
@@ -222,6 +231,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("chip", choices=("c3", "esp32", "s3"))
     parser.add_argument("port")
+    parser.add_argument("--wifi", action="store_true",
+                        help="add the network in private/wifi.env, to pair without BLE")
     args = parser.parse_args()
 
     mac = read_mac(args.port)
@@ -236,7 +247,10 @@ def main():
     else:
         code = {"passcode": new_passcode(), "discriminator": secrets.randbelow(4096)}
         saved.write_text(json.dumps(code))
-    text = qr_text(**code)
+    if args.wifi:
+        names |= read_wifi()
+        board = board.with_name(f"{board.name}-wifi")
+    text = qr_text(**code, discovery=DISCOVERY_IP if args.wifi else DISCOVERY_BLE)
     number = manual_code(**code)
     write_png(board.with_suffix(".png"), qr_modules(text), number)
     write_partition(board.with_suffix(".bin"), names, code)

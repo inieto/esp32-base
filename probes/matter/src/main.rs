@@ -38,16 +38,18 @@ use rs_matter_espidf::matter::dm::clusters::app::on_off::{
     self, EffectVariantEnum, OnOffHandler, OnOffHooks, StartUpOnOffEnum,
 };
 use rs_matter_espidf::matter::dm::clusters::desc::{ClusterHandler as _, DescHandler};
+use rs_matter_espidf::matter::dm::clusters::net_comm::{Networks, WirelessCreds, store_networks};
 use rs_matter_espidf::matter::dm::clusters::sw_diag::SwDiag as _;
 use rs_matter_espidf::matter::dm::devices::DEV_TYPE_ON_OFF_LIGHT;
 use rs_matter_espidf::matter::dm::devices::test::{DAC_PRIVKEY, TEST_DEV_ATT, TEST_DEV_DET};
 use rs_matter_espidf::matter::dm::endpoints::ROOT_ENDPOINT_ID;
+use rs_matter_espidf::matter::dm::networks::wireless::WifiNetworks;
 use rs_matter_espidf::matter::dm::{Async, Cluster, Dataver, EmptyHandler, Endpoint, Node};
 use rs_matter_espidf::matter::pairing::{Spake2pVerifierPassword, Spake2pVerifierPasswordRef};
-use rs_matter_espidf::matter::persist::VENDOR_KEYS_START;
+use rs_matter_espidf::matter::persist::{KvBlobStoreAccess, NETWORKS_KEY, VENDOR_KEYS_START};
 use rs_matter_espidf::matter::stack::MatterStack;
 use rs_matter_espidf::matter::stack::wireless::BTP_BUMP_SIZE;
-use rs_matter_espidf::matter::utils::futures::{Either, Either3, select, select3};
+use rs_matter_espidf::matter::utils::futures::{Either, select};
 use rs_matter_espidf::matter::utils::init::InitMaybeUninit;
 use rs_matter_espidf::matter::utils::timers::Timer;
 use rs_matter_espidf::matter::{
@@ -62,8 +64,13 @@ use probe::{PAGE, load, measure};
 
 /// Signing during the pairing overflows the 10 KiB of the example of `rs-matter-espidf`.
 const MATTER_THREAD_STACK: usize = 20 * 1024;
-/// Rounds of five seconds with a network before the web starts, to let the pairing end.
-const ROUNDS_BEFORE_WEB: u32 = 12;
+/// Rounds of five seconds with a network before the web starts, to let the pairing end. Without BLE
+/// the light has a network before it pairs, and has to wait for the 15 minutes it takes at most.
+const ROUNDS_BEFORE_WEB: u32 = if cfg!(feature = "operational") {
+    192
+} else {
+    12
+};
 const BUMP_SIZE: usize = if cfg!(feature = "serial-commissioning") {
     30_000 + BTP_BUMP_SIZE
 } else {
@@ -125,7 +132,7 @@ fn main() -> Result<(), anyhow::Error> {
     println!("STACK,{}", size_of::<Stack>());
 
     let events = EspSystemEventLoop::take()?;
-    let online = Arc::new(AtomicBool::new(cfg!(feature = "operational")));
+    let online = Arc::new(AtomicBool::new(false));
     let has_address = online.clone();
     let _subscription = events.subscribe::<IpEvent<'_>, _>(move |event| {
         if matches!(event, IpEvent::DhcpIpAssigned(_)) {
@@ -239,6 +246,9 @@ async fn run_matter(events: EspSystemEventLoop) -> Result<(), anyhow::Error> {
     let store = stack.kv(store);
 
     let wifi = EspMatterWifi::new_with_builtin_mdns(modem, events, timers, nvs.clone(), stack);
+    if cfg!(feature = "operational") && !stack.matter().has_fabrics() {
+        store_wifi(&store)?;
+    }
     if cfg!(feature = "operational") || stack.matter().has_fabrics() {
         println!("MODE,wifi");
         let light = pin!(stack.run_wifi_oper(wifi, &crypto, (NODE, &handler), &store, ()));
@@ -246,20 +256,24 @@ async fn run_matter(events: EspSystemEventLoop) -> Result<(), anyhow::Error> {
             return Ok(result?);
         }
     } else {
-        println!("MODE,pairing");
-        #[cfg(not(feature = "serial-commissioning"))]
-        let light = pin!(stack.run_wifi(wifi, &crypto, (NODE, &handler), &store, ()));
-        #[cfg(feature = "serial-commissioning")]
-        let light = pin!(stack.run_wifi_no_coex(wifi, &crypto, (NODE, &handler), &store, ()));
-        let paired = pin!(wait_until_paired(stack));
-        match select3(light, paired, pin!(wait_until_held(&button))).await {
-            Either3::First(result) => return Ok(result?),
-            // Bluetooth takes RAM until the board restarts, and a light in a home does not need it.
-            Either3::Second(()) => {
-                println!("PAIRED,restarting");
-                restart();
+        // Compiled out, not just skipped: the image would have all of BLE otherwise.
+        #[cfg(not(feature = "operational"))]
+        {
+            println!("MODE,pairing");
+            #[cfg(not(feature = "serial-commissioning"))]
+            let light = pin!(stack.run_wifi(wifi, &crypto, (NODE, &handler), &store, ()));
+            #[cfg(feature = "serial-commissioning")]
+            let light = pin!(stack.run_wifi_no_coex(wifi, &crypto, (NODE, &handler), &store, ()));
+            let (paired, held) = (wait_until_paired(stack), wait_until_held(&button));
+            match select(light, pin!(select(pin!(paired), pin!(held)))).await {
+                Either::First(result) => return Ok(result?),
+                // Bluetooth takes RAM until the board restarts, and a light in a home does not need it.
+                Either::Second(Either::First(())) => {
+                    println!("PAIRED,restarting");
+                    restart();
+                }
+                Either::Second(Either::Second(())) => {}
             }
-            Either3::Third(()) => {}
         }
     }
     // The button was held: forget the home and its WiFi, and start again as a new light.
@@ -290,6 +304,7 @@ async fn wait_until_held(button: &PinDriver<'_, Input>) {
 }
 
 /// Ends a while after the light joins a home, so that the app can finish its part.
+#[cfg(not(feature = "operational"))]
 async fn wait_until_paired(stack: &Stack) {
     let matter = stack.matter();
     // There is a fabric well before the end of the pairing: the window closes at the end.
@@ -297,6 +312,25 @@ async fn wait_until_paired(stack: &Stack) {
         Timer::after_secs(1).await;
     }
     Timer::after_secs(15).await;
+}
+
+/// Joins the WiFi that `tools/flash.sh` wrote to this board, to pair without BLE. A setup page would
+/// store the network that someone typed in the same way.
+fn store_wifi(store: impl KvBlobStoreAccess) -> Result<(), anyhow::Error> {
+    let nvs = EspNvs::new(EspCustomNvsPartition::take("identity")?, "identity", false)?;
+    let (mut ssid, mut pass) = ([0; 33], [0; 65]);
+    let ssid = nvs.get_str("wifi_ssid", &mut ssid)?.context("wifi_ssid")?;
+    let pass = nvs.get_str("wifi_pass", &mut pass)?.context("wifi_pass")?;
+    let mut networks = WifiNetworks::<1>::new();
+    let creds = WirelessCreds::Wifi {
+        ssid: ssid.as_bytes(),
+        pass: pass.as_bytes(),
+    };
+    Networks::add_or_update(&mut networks, &creds).map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    // Matter only connects to networks that are not in the middle of a change.
+    networks.set_managed(true);
+    store_networks(&mut networks, NETWORKS_KEY, store)?;
+    Ok(())
 }
 
 /// Reads the names and the pairing code that `tools/flash.sh` wrote to this board.

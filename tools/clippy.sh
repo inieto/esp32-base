@@ -16,8 +16,10 @@ part() {
       ESP_IDF_SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ble" \
       CARGO_TARGET_DIR=target/web-ble-esp32 check --example probe_web ;;
     matter)
-      ESP_IDF_SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ble;sdkconfig.matter" \
-      CARGO_TARGET_DIR=$PWD/target/matter-esp32 check --manifest-path ../probes/matter/Cargo.toml ;;
+      export ESP_IDF_SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ble;sdkconfig.matter"
+      export CARGO_TARGET_DIR=$PWD/target/matter-esp32
+      check --manifest-path ../probes/matter/Cargo.toml
+      check --manifest-path ../probes/matter/Cargo.toml --features operational ;;
     *) echo "usage: $0 [base|ble|matter]" >&2; exit 2 ;;
   esac
 }

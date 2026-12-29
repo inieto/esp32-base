@@ -25,7 +25,10 @@ python "$IDF_PATH/components/partition_table/gen_esp32part.py" --quiet --flash-s
 # The Matter light needs to know who it is. The image for each board is kept in private/boards/.
 identity=()
 case "${3:-}" in matter*)
-  board=$(python ../tools/identity.py "$1" "$port")
+  # The WiFi key goes to the board, not to the image: erase the board afterwards.
+  wifi=()
+  if [ "$3" = matter-operational ]; then wifi=(--wifi); fi
+  board=$(python ../tools/identity.py "$1" "$port" ${wifi[@]+"${wifi[@]}"})
   identity=(0xc000 "$board") ;;
 esac
 # An empty otadata makes the bootloader start the first slot.

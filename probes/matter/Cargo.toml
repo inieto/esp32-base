@@ -68,7 +68,7 @@ workspace = true
 [features]
 # BLE first and WiFi afterwards, instead of both at once.
 serial-commissioning = []
-# WiFi only, as when the light is already in a home. It has no home here, so it stays offline.
+# WiFi only: it joins the network written to the board, and pairs over it. The image has no BLE.
 operational = []
 
 [profile.release]

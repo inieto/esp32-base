@@ -203,6 +203,26 @@ casa, el ajuste de la sección 5 y WiFi a 10 dBm. RAM interna libre, en bytes.
 
 Falta probar: el control por voz, varios días de uso, dos hogares o apps a la vez, y Matter con MQTT.
 
+## 8. Emparejamiento por WiFi, sin BLE, en el C3 (2026-12-29)
+
+La placa ya tiene el WiFi cargado, como si se lo hubieran dado en una página de configuración. La imagen
+no incluye BLE, y el QR indica que hay que buscarla en la red.
+
+| | Con BLE | Sólo WiFi |
+|---|--:|--:|
+| Imagen, en KiB | 1626 | **1406** |
+| RAM libre esperando | 61 264 | 147 760 |
+| RAM libre al emparejar, mínimo | 47 676 | **134 476** |
+| Emparejamiento, visto desde la placa | 21 s | 10 s |
+| Reinicio al terminar | sí | no |
+
+- **Google Home la aceptó dos veces de dos con el QR leído con Google Lens.** Prende y apaga el LED desde
+  la app.
+- **Con el código de 11 números, escrito en Google Home, no la encontró nunca.** El código es correcto:
+  coincide con el que calcula la placa.
+- Antes, la app se había quedado buscando sin salir. No sabemos por qué.
+- Probado con un solo celular. Falta medir la RAM con la web cargada.
+
 ## Cómo repetirlo
 
 Con el entorno de ESP-IDF activo. `flash.sh` borra lo que tenga la placa.
@@ -219,7 +239,8 @@ borrar la placa y `firmware/target/mqtt-*`.
 
 Con la sonda de MQTT andando, `tools/web_speed.py IP_DE_LA_PLACA` mide la velocidad desde otra máquina.
 
-Para Matter las variantes son `matter`, `matter-operational` y `matter-serial`. `flash.sh` escribe en la
+Para Matter las variantes son `matter`, `matter-operational` (sin BLE) y `matter-serial`. La segunda
+escribe en la placa el WiFi de `private/wifi.env`: hay que borrarla al terminar. `flash.sh` escribe en la
 placa los nombres de [`identity.ini`](../firmware/identity.ini) y un código propio, y deja el QR en
 `private/boards/`. Google Home sólo la acepta si la cuenta tiene un proyecto en su
 [consola](https://console.home.google.com/projects) con una integración Matter de fabricante `0xFFF1` y

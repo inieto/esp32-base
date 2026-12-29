@@ -31,5 +31,10 @@ from RAM takes the place of data.
 - Over WiFi, a page takes 82 ms instead of 57, and transfers are about a fifth slower.
 
 **Not known yet.** Voice control, days of use, more than one home or app at once, and whether Matter and
-MQTT fit together. Pairing over WiFi alone, without BLE, would free about 200 KiB of flash, but it has
-not been tried with Google Home.
+MQTT fit together.
+
+**Pairing without BLE (2026-12-29).** Google Home also adds the light when it is already on the WiFi, with
+an image that has no BLE. That image takes 1406 KiB, leaves 134 KB of RAM free while pairing, and needs no
+restart. It worked both times with the QR read by Google Lens. The 11-digit code typed in Google Home never
+found the board, although it is correct. It needs another way to enter the WiFi, such as a setup page on the board's own
+network. Which of the two a C3 uses by default is still open.
