@@ -195,7 +195,9 @@ casa, el ajuste de la sección 5 y WiFi a 10 dBm. RAM interna libre, en bytes.
   Home se reconectó a los 43.
 - **Los 10 KB de pila del ejemplo de `rs-matter-espidf` no alcanzan**: la placa se reinicia al firmar sus
   credenciales, y la app se queda en "Generating Matter Credentials". Con 20 KB se usaron hasta 12.
-- La imagen ocupa 1622 KiB de los 1632 permitidos. Para que entrara se quitaron el WiFi con usuario y
+- Con BOOT apretado cinco segundos, la placa olvida la casa y el WiFi y vuelve a emparejarse. Probado en
+  la placa. En la app hay que borrar la luz a mano: Google Home no se entera.
+- La imagen ocupa 1625 KiB de los 1632 permitidos. Para que entrara se quitaron el WiFi con usuario y
   contraseña, los mensajes de detalle de NimBLE y la copia de `printf`: se usa la de la ROM.
 - Carga web: 447 de 447 pedidos respondidos.
 

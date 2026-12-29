@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use esp_idf_svc::eventloop::EspSystemEventLoop;
-use esp_idf_svc::hal::gpio::{Level, Output, OutputPin, PinDriver};
+use esp_idf_svc::hal::gpio::{Input, Level, Output, OutputPin, PinDriver, Pull};
 use esp_idf_svc::hal::peripherals::Peripherals;
 use esp_idf_svc::hal::reset::restart;
 use esp_idf_svc::hal::task::block_on;
@@ -28,6 +28,7 @@ use esp_idf_svc::io::Write as _;
 use esp_idf_svc::io::vfs::MountedEventfs;
 use esp_idf_svc::netif::IpEvent;
 use esp_idf_svc::nvs::{EspCustomNvsPartition, EspDefaultNvsPartition, EspNvs};
+use esp_idf_svc::sys::EspError;
 use esp_idf_svc::timer::EspTaskTimerService;
 use esp32_base_adapters_idf::heap::LocalMinimum;
 use rs_matter_espidf::init_async_io;
@@ -46,7 +47,7 @@ use rs_matter_espidf::matter::pairing::{Spake2pVerifierPassword, Spake2pVerifier
 use rs_matter_espidf::matter::persist::VENDOR_KEYS_START;
 use rs_matter_espidf::matter::stack::MatterStack;
 use rs_matter_espidf::matter::stack::wireless::BTP_BUMP_SIZE;
-use rs_matter_espidf::matter::utils::futures::{Either, select};
+use rs_matter_espidf::matter::utils::futures::{Either, Either3, select, select3};
 use rs_matter_espidf::matter::utils::init::InitMaybeUninit;
 use rs_matter_espidf::matter::utils::timers::Timer;
 use rs_matter_espidf::matter::{
@@ -98,6 +99,11 @@ impl Led {
     fn new(pin: impl OutputPin + 'static) -> Result<Self, anyhow::Error> {
         Ok(Self(RefCell::new(PinDriver::output(pin)?)))
     }
+
+    fn set(&self, on: bool) -> Result<(), EspError> {
+        let level = if on { Self::ON } else { !Self::ON };
+        self.0.borrow_mut().set_level(level)
+    }
 }
 
 impl OnOffHooks for Led {
@@ -106,9 +112,7 @@ impl OnOffHooks for Led {
     const START_UP_ON_OFF: Option<StartUpOnOffEnum> = Some(StartUpOnOffEnum::On);
 
     fn set_on_off(&self, on: bool) {
-        let level = if on { Self::ON } else { !Self::ON };
-        let result = self.0.borrow_mut().set_level(level);
-        println!("LIGHT,{on},{result:?}");
+        println!("LIGHT,{on},{:?}", self.set(on));
     }
 
     async fn handle_off_with_effect(&self, _effect: EffectVariantEnum) {}
@@ -194,9 +198,11 @@ async fn run_matter(events: EspSystemEventLoop) -> Result<(), anyhow::Error> {
     let modem = peripherals.modem;
     // The blue LED of a C3 SuperMini, our only RISC-V board, and the one of most ESP32 boards.
     #[cfg(target_arch = "riscv32")]
-    let led_pin = peripherals.pins.gpio8;
+    let (led_pin, boot_pin) = (peripherals.pins.gpio8, peripherals.pins.gpio9);
     #[cfg(not(target_arch = "riscv32"))]
-    let led_pin = peripherals.pins.gpio2;
+    let (led_pin, boot_pin) = (peripherals.pins.gpio2, peripherals.pins.gpio0);
+    let led = Led::new(led_pin)?;
+    let button = PinDriver::input(boot_pin, Pull::Up)?;
     // It unmounts when dropped, and `init_async_io` does not keep it: this has to own it.
     let event_fs = Arc::new(MountedEventfs::mount(3)?);
     init_async_io(event_fs.clone())?;
@@ -208,7 +214,7 @@ async fn run_matter(events: EspSystemEventLoop) -> Result<(), anyhow::Error> {
         Dataver::new_rand(&mut random),
         LIGHT,
         VENDOR_KEYS_START,
-        Led::new(led_pin)?,
+        &led,
     );
     let handler = EmptyHandler
         .chain(
@@ -232,26 +238,55 @@ async fn run_matter(events: EspSystemEventLoop) -> Result<(), anyhow::Error> {
     stack.startup(&crypto, &mut store).await?;
     let store = stack.kv(store);
 
-    let wifi = EspMatterWifi::new_with_builtin_mdns(modem, events, timers, nvs, stack);
+    let wifi = EspMatterWifi::new_with_builtin_mdns(modem, events, timers, nvs.clone(), stack);
     if cfg!(feature = "operational") || stack.matter().has_fabrics() {
         println!("MODE,wifi");
-        pin!(stack.run_wifi_oper(wifi, &crypto, (NODE, handler), &store, ())).await?;
-        return Ok(());
-    }
-    println!("MODE,pairing");
-    #[cfg(not(feature = "serial-commissioning"))]
-    let pairing = pin!(stack.run_wifi(wifi, &crypto, (NODE, handler), &store, ()));
-    #[cfg(feature = "serial-commissioning")]
-    let pairing = pin!(stack.run_wifi_no_coex(wifi, &crypto, (NODE, handler), &store, ()));
-    match select(pairing, pin!(wait_until_paired(stack))).await {
-        Either::First(result) => result?,
-        // Bluetooth takes RAM until the board restarts, and a light in a home does not need it.
-        Either::Second(()) => {
-            println!("PAIRED,restarting");
-            restart();
+        let light = pin!(stack.run_wifi_oper(wifi, &crypto, (NODE, &handler), &store, ()));
+        if let Either::First(result) = select(light, pin!(wait_until_held(&button))).await {
+            return Ok(result?);
+        }
+    } else {
+        println!("MODE,pairing");
+        #[cfg(not(feature = "serial-commissioning"))]
+        let light = pin!(stack.run_wifi(wifi, &crypto, (NODE, &handler), &store, ()));
+        #[cfg(feature = "serial-commissioning")]
+        let light = pin!(stack.run_wifi_no_coex(wifi, &crypto, (NODE, &handler), &store, ()));
+        let paired = pin!(wait_until_paired(stack));
+        match select3(light, paired, pin!(wait_until_held(&button))).await {
+            Either3::First(result) => return Ok(result?),
+            // Bluetooth takes RAM until the board restarts, and a light in a home does not need it.
+            Either3::Second(()) => {
+                println!("PAIRED,restarting");
+                restart();
+            }
+            Either3::Third(()) => {}
         }
     }
-    Ok(())
+    // The button was held: forget the home and its WiFi, and start again as a new light.
+    let mut store = EspKvBlobStore::new_default(nvs)?;
+    stack.reset(&crypto, (NODE, &handler), &mut store).await?;
+    println!("FORGOTTEN,release the button");
+    // The chip waits for a new program if it starts with this button pressed.
+    let mut on = false;
+    while button.is_low() {
+        led.set(on)?;
+        on = !on;
+        Timer::after_millis(100).await;
+    }
+    restart()
+}
+
+/// Ends when the BOOT button has been down for five seconds without a break.
+async fn wait_until_held(button: &PinDriver<'_, Input>) {
+    let mut tenths = 0_u32;
+    while tenths < 50 {
+        Timer::after_millis(100).await;
+        tenths = if button.is_low() {
+            tenths.saturating_add(1)
+        } else {
+            0
+        };
+    }
 }
 
 /// Ends a while after the light joins a home, so that the app can finish its part.

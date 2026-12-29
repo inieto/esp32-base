@@ -13,6 +13,8 @@ from RAM takes the place of data.
   uses 6 fixed WiFi buffers instead of 10.
 - The web server is off while pairing.
 - The board pairs over BLE and then restarts without it. BLE only starts on a board with no home.
+- Holding the BOOT button for five seconds makes the board forget its home and WiFi and pair again. It
+  waits for the button to be released: the chip would start in its flashing mode otherwise.
 - The Matter task has 20 KiB of stack. The 10 KiB of the upstream example overflow while signing.
 - Matter is built with `opt-level = "z"`, without enterprise WiFi and with the `printf` of the ROM.
 - Each board has a random pairing code, written when it is flashed and kept in `private/boards/`. The
@@ -22,11 +24,12 @@ from RAM takes the place of data.
 
 - At the worst moment, 78 KB of RAM free in a home with the web loaded, and 47 KB while pairing. With
   BLE left on, the first one is 15 KB.
-- The image takes 1622 KiB of the 1632 allowed: there is no room for more features next to Matter, web
+- The image takes 1625 KiB of the 1632 allowed: there is no room for more features next to Matter, web
   and BLE. CI builds that image and fails below 15 % free.
 - After pairing, the light is offline for about 45 seconds.
 - A BLE console or BLE sensors do not fit on a C3 with Matter and web.
 - Over WiFi, a page takes 82 ms instead of 57, and transfers are about a fifth slower.
 
 **Not known yet.** Voice control, days of use, more than one home or app at once, and whether Matter and
-MQTT fit together. There is no button to pair again yet: remove the light in the app and restart it.
+MQTT fit together. Pairing over WiFi alone, without BLE, would free about 200 KiB of flash, but it has
+not been tried with Google Home.
