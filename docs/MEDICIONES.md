@@ -213,6 +213,7 @@ no incluye BLE, y el QR indica que hay que buscarla en la red.
 | Imagen, en KiB | 1626 | **1406** |
 | RAM libre esperando | 61 264 | 147 760 |
 | RAM libre al emparejar, mínimo | 47 676 | **134 476** |
+| RAM libre en la casa con la web cargada, mínimo | 78 396 | **101 636** |
 | Emparejamiento, visto desde la placa | 21 s | 10 s |
 | Reinicio al terminar | sí | no |
 
@@ -225,7 +226,31 @@ no incluye BLE, y el QR indica que hay que buscarla en la red.
 - **No hay enlace directo desde una página.** Un enlace `MT:` en Chrome abre SmartThings en un Samsung.
   Google Home y los servicios de Google no lo aceptan desde el navegador.
 - Antes, la app se había quedado buscando sin salir. No sabemos por qué.
-- Probado con un solo celular. Falta medir la RAM con la web cargada.
+- Carga web: 429 de 429 pedidos respondidos.
+- Probado con un solo celular.
+
+## 9. Configuración desde la red propia del equipo
+
+Probado el 2026-12-29 en el C3, con un solo celular (Android). La placa crea su red, la página pide el WiFi
+y copia el código, y la placa se reinicia como luz de Matter.
+
+| Paso | Tiempo |
+|---|---|
+| Desde "Conectar" hasta tener dirección en la red de la casa | 6 s |
+| Desde el reinicio hasta tener dirección otra vez | 5 s |
+| Desde el reinicio hasta terminar de emparejar con Google Home | 38 s |
+
+- La imagen ocupa 1451 KiB (24 % libre). El mínimo de RAM interna libre al emparejar fue de 133 964 bytes.
+- La variante con BLE quedó en 1628 KiB, a 4 del límite.
+- **El lugar pesa más que la potencia.** Con el router a −37 o −39 dBm, la placa entró en 4 de 4 reinicios, en
+  4 a 6 segundos. En otro dormitorio, a unos −50 dBm, el router muchas veces no contestó el saludo inicial
+  (motivo 2). Entró en 25 segundos en 3 de 4 vueltas con 15 dBm, 1 de 1 con 12, 1 de 3 con 10 y 0 de 1 con 20:
+  no alcanza para elegir otro valor.
+- La librería de Matter espera 15 segundos después de cada intento sin respuesta, y una vez tardó 48 en
+  entrar. Ahora la placa reintenta enseguida.
+
+**Sin probar en la placa:** el aviso de clave incorrecta, el rescate a los 5 minutos, la red sin clave, otros
+celulares, y el ESP32 y el S3.
 
 ## Cómo repetirlo
 
@@ -244,9 +269,9 @@ borrar la placa y `firmware/target/mqtt-*`.
 Con la sonda de MQTT andando, `tools/web_speed.py IP_DE_LA_PLACA` mide la velocidad desde otra máquina.
 
 Para Matter las variantes son `matter`, `matter-operational` (sin BLE) y `matter-serial`. La segunda
-escribe en la placa el WiFi de `private/wifi.env`: hay que borrarla al terminar. `flash.sh` escribe en la
-placa los nombres de [`identity.ini`](../firmware/identity.ini) y un código propio, y deja el QR en
-`private/boards/`. Google Home sólo la acepta si la cuenta tiene un proyecto en su
+crea su propia red para pedir el WiFi ([ADR 0008](adr/0008-setup-on-its-own-network.md)). `flash.sh` escribe
+en la placa los datos de [`identity.ini`](../firmware/identity.ini) y sus propios códigos, y deja la etiqueta
+con el QR en `private/boards/`. Google Home sólo la acepta si la cuenta tiene un proyecto en su
 [consola](https://console.home.google.com/projects) con una integración Matter de fabricante `0xFFF1` y
 producto `0x8001`.
 

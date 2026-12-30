@@ -22,15 +22,18 @@ else
 fi
 
 python "$IDF_PATH/components/partition_table/gen_esp32part.py" --quiet --flash-size 4MB partitions.csv "$out/partitions.bin"
-# The Matter light needs to know who it is. The image for each board is kept in private/boards/.
+# The board needs to know who it is. The image for each one is kept in private/boards/.
 identity=()
-case "${3:-}" in matter*)
-  # The WiFi key goes to the board, not to the image: erase the board afterwards.
-  wifi=()
-  if [ "$3" = matter-operational ]; then wifi=(--wifi); fi
-  board=$(python ../tools/identity.py "$1" "$port" ${wifi[@]+"${wifi[@]}"})
-  identity=(0xc000 "$board") ;;
+case "${3:-}" in
+  "") kind=setup ;;
+  matter-operational) kind=matter ;;
+  matter*) kind=matter-ble ;;
+  *) kind= ;;
 esac
+if [ -n "$kind" ]; then
+  board=$(python ../tools/identity.py "$1" "$port" "$kind")
+  identity=(0xc000 "$board")
+fi
 # An empty otadata makes the bootloader start the first slot.
 head -c 8192 /dev/zero | LC_ALL=C tr '\0' '\377' > "$out/otadata.bin"
 python -m esptool --chip "$mcu" --port "$port" --baud "${BAUD:-115200}" write_flash \

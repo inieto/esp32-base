@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Prepares the identity of a board: its names, and a pairing code of its own with its QR.
+"""Prepares the identity of a board: its names, and codes of its own with their QR.
 
-The code is random and made only once per board, so a printed QR stays valid. Everything goes to
-private/boards/, which git ignores: whoever has the code can pair the board.
+The codes are random and made only once per board, so a printed QR stays valid. Everything goes to
+private/boards/, which git ignores: whoever has the codes can pair the board or set it up.
 It needs an active ESP-IDF environment. Prints the path of the image for the `identity` partition.
 """
 import argparse
 import configparser
 import csv
+import html
+import ipaddress
 import json
 import os
 import re
 import secrets
-import shlex
 import struct
 import subprocess
 import sys
@@ -28,6 +29,13 @@ DISCOVERY_IP = 4
 PARTITION_SIZE = 0x4000
 # The Matter specification does not allow these.
 WEAK_PASSCODES = {int(str(digit) * 8) for digit in range(10)} | {12345678, 87654321}
+
+
+def new_words(count):
+    """A password that is easy to type, such as `Auto Lemon House Slow`. Each word adds 11 bits."""
+    # The English list of BIP 39, 2048 words: github.com/bitcoin/bips/tree/master/bip-0039
+    words = (ROOT / "tools/words.txt").read_text().split()
+    return " ".join(secrets.choice(words).capitalize() for _ in range(count))
 
 
 def new_passcode():
@@ -84,14 +92,28 @@ def manual_code(passcode, discriminator, with_product=False):
     return f"{text}\n{code[11:16]}-{code[16:]}" if with_product else text
 
 
+def wifi_text(name, password):
+    """The content of a QR that puts a phone in a network."""
+    def escape(value):
+        return re.sub(r'([\\;,:"])', r"\\\1", value)
+    if password is None:
+        return f"WIFI:T:nopass;S:{escape(name)};;"
+    return f"WIFI:T:WPA;S:{escape(name)};P:{escape(password)};;"
+
+
 def qr_modules(text):
-    """A version 2 QR with correction level M and mask 0, enough for the 22 characters of Matter."""
-    size, data_words, check_words = 25, 28, 16
+    """A QR with mask 0: version 2-M for the codes of Matter, or 5-L for up to 106 bytes of text."""
     alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
-    bits = f"0010{len(text):09b}"
-    for start in range(0, len(text), 2):
-        pair = [alphabet.index(char) for char in text[start:start + 2]]
-        bits += f"{pair[0] * 45 + pair[1]:011b}" if len(pair) == 2 else f"{pair[0]:06b}"
+    if len(text) <= 38 and set(text) <= set(alphabet):
+        size, data_words, check_words, form = 25, 28, 16, "101010000010010"
+        bits = f"0010{len(text):09b}"
+        for start in range(0, len(text), 2):
+            pair = [alphabet.index(char) for char in text[start:start + 2]]
+            bits += f"{pair[0] * 45 + pair[1]:011b}" if len(pair) == 2 else f"{pair[0]:06b}"
+    else:
+        size, data_words, check_words, form = 37, 108, 26, "111011111000100"
+        data = text.encode()
+        bits = f"0100{len(data):08b}" + "".join(f"{byte:08b}" for byte in data)
     bits += "0" * min(4, data_words * 8 - len(bits))
     bits += "0" * (-len(bits) % 8)
     words = [int(bits[i:i + 8], 2) for i in range(0, len(bits), 8)]
@@ -127,11 +149,10 @@ def qr_modules(text):
                     grid[top + row][left + column] = ring in (0, 1, 3)
     for row in range(5):
         for column in range(5):
-            grid[16 + row][16 + column] = max(abs(row - 2), abs(column - 2)) != 1
+            grid[size - 9 + row][size - 9 + column] = max(abs(row - 2), abs(column - 2)) != 1
     for i in range(8, size - 8):
         grid[6][i] = grid[i][6] = i % 2 == 0
-    # Level M with mask 0, with its own correction bits. The first one goes at the top of column 8.
-    form = "101010000010010"
+    # `form` is the level and the mask. Its first bit goes at the top of column 8.
     first = [(8, 0), (8, 1), (8, 2), (8, 3), (8, 4), (8, 5), (8, 7), (8, 8), (7, 8), (5, 8),
              (4, 8), (3, 8), (2, 8), (1, 8), (0, 8)]
     second = [(size - 1 - i, 8) for i in range(7)] + [(8, size - 8 + i) for i in range(8)]
@@ -198,14 +219,70 @@ def write_png(path, modules, code):
 
 
 def read_names(chip, mac):
+    config = read_config(chip, mac)
+    if config["wifi_power"] not in map(str, range(2, 21)):
+        sys.exit("error: wifi_power in identity.ini must be 2 to 20")
+    names = {key: checked(config, key) for key in ("manufacturer", "model", "serial")}
+    return names | {"wifi_power": int(config["wifi_power"])}
+
+
+def read_config(chip, mac):
     config = configparser.ConfigParser()
     config.read(ROOT / "firmware/identity.ini", encoding="utf-8")
-    names = {key: config[chip][key].replace("{board}", mac[-6:].upper())
-             for key in ("manufacturer", "model", "serial")}
-    for key, value in names.items():
-        if not 0 < len(value.encode()) <= 32:
-            sys.exit(f"error: {key} in identity.ini must have 1 to 32 characters")
-    return names
+    return {key: value.replace("{board}", mac[-6:].upper()) for key, value in config[chip].items()}
+
+
+def checked(config, key):
+    if not 0 < len(config[key].encode()) <= 32:
+        sys.exit(f"error: {key} in identity.ini must have 1 to 32 characters")
+    return config[key]
+
+
+def read_setup(config, saved):
+    """The network that the board creates to be set up. It keeps its password in `saved`."""
+    try:
+        address = ipaddress.IPv4Address(config["setup_address"])
+    except ValueError as error:
+        sys.exit(f"error: setup_address in identity.ini: {error}")
+    # The board gives phones the addresses that follow its own.
+    if not address.is_private or not 1 <= int(address) & 0xFF <= 200:
+        sys.exit("error: setup_address in identity.ini must be private and end in 1 to 200")
+    setup = {"setup_name": checked(config, "setup_name"), "setup_addr": int(address)}
+    if config["setup_password"] == "words":
+        count = config["setup_words"]
+        if count not in ("3", "4", "5", "6"):
+            sys.exit("error: setup_words in identity.ini must be 3 to 6")
+        if len(saved.get("setup_pass", "").split()) != int(count):
+            saved["setup_pass"] = new_words(int(count))
+        setup["setup_pass"] = saved["setup_pass"]
+    elif config["setup_password"] != "open":
+        sys.exit("error: setup_password in identity.ini must be words or open")
+    return setup
+
+
+def write_label(path, setup, digits=None):
+    """What to print for the board: the QR of its network, the same in words, and the pairing digits.
+
+    There is no QR to pair it: without BLE it only works after the WiFi, and people would scan it first.
+    """
+    name, password = setup["setup_name"], setup.get("setup_pass")
+    modules = qr_modules(wifi_text(name, password))
+    squares = "".join(f"M{x + 4} {y + 4}h1v1h-1z" for y, line in enumerate(modules)
+                      for x, dark in enumerate(line) if dark)
+    address = f"http://{ipaddress.IPv4Address(setup['setup_addr'])}"
+    lines = [(2.3, name), (2.3, password or "sin clave"), (2.3, address)]
+    if digits:
+        lines += [(1.6, "Después del WiFi, código para Google Home:"),
+                  (1.6, digits.replace("\n", "-"))]
+    side = len(modules) + 8
+    texts, y = "", side - 2
+    for size, line in lines:
+        y += size * 1.5
+        texts += f'<text x="{side / 2}" y="{y:.1f}" font-size="{size}">{html.escape(line)}</text>'
+    path.write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {side} {y + 3:.1f}" width="450">'
+        f'<rect width="100%" height="100%" fill="#fff"/><path d="{squares}"/>'
+        f'<g font-family="sans-serif" text-anchor="middle">{texts}</g></svg>\n', encoding="utf-8")
 
 
 def read_mac(port):
@@ -217,18 +294,11 @@ def read_mac(port):
     return found[1].replace(":", "")
 
 
-def read_wifi():
-    """The network in private/wifi.env, by the names it has in the board."""
-    lines = (ROOT / "private/wifi.env").read_text().splitlines()
-    values = dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
-    return {key.lower(): "".join(shlex.split(values[key])) for key in ("WIFI_SSID", "WIFI_PASS")}
-
-
-def write_partition(path, names, code):
+def write_partition(path, values):
+    kinds = {"passcode": "u32", "discriminator": "u16", "setup_addr": "u32",
+             "wifi_power": "u8"}
     rows = [("key", "type", "encoding", "value"), ("identity", "namespace", "", ""),
-            *((key, "data", "string", value) for key, value in names.items()),
-            ("passcode", "data", "u32", code["passcode"]),
-            ("discriminator", "data", "u16", code["discriminator"])]
+            *((key, "data", kinds.get(key, "string"), value) for key, value in values.items())]
     with tempfile.TemporaryDirectory() as folder:
         table = Path(folder) / "identity.csv"
         with table.open("w", newline="", encoding="utf-8") as file:
@@ -241,30 +311,44 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("chip", choices=("c3", "esp32", "s3"))
     parser.add_argument("port")
-    parser.add_argument("--wifi", action="store_true",
-                        help="add the network in private/wifi.env, to pair without BLE")
+    parser.add_argument("kind", choices=("setup", "matter", "matter-ble"),
+                        help="with a setup page, with the page and Matter, or Matter over BLE")
     args = parser.parse_args()
 
     mac = read_mac(args.port)
-    names = read_names(args.chip, mac)
+    values = read_names(args.chip, mac)
     os.umask(0o077)
     folder = ROOT / "private/boards"
     folder.mkdir(parents=True, exist_ok=True)
     board = folder / f"{args.chip}-{mac}"
-    saved = board.with_suffix(".json")
-    if saved.exists():
-        code = json.loads(saved.read_text())
+    file = board.with_suffix(".json")
+    saved = json.loads(file.read_text()) if file.exists() else {}
+    before = dict(saved)
+    pairing = None
+    if args.kind != "setup":
+        if "passcode" not in saved:
+            saved |= {"passcode": new_passcode(), "discriminator": secrets.randbelow(4096)}
+        code = {key: saved[key] for key in ("passcode", "discriminator")}
+        values |= code
+        over_wifi = args.kind == "matter"
+        pairing = (qr_text(**code, discovery=DISCOVERY_IP if over_wifi else DISCOVERY_BLE),
+                   manual_code(**code, with_product=over_wifi))
+    if args.kind == "matter-ble":
+        label = board.with_suffix(".png")
+        write_png(label, qr_modules(pairing[0]), pairing[1])
     else:
-        code = {"passcode": new_passcode(), "discriminator": secrets.randbelow(4096)}
-        saved.write_text(json.dumps(code))
-    if args.wifi:
-        names |= read_wifi()
-        board = board.with_name(f"{board.name}-wifi")
-    text = qr_text(**code, discovery=DISCOVERY_IP if args.wifi else DISCOVERY_BLE)
-    number = manual_code(**code, with_product=args.wifi)
-    write_png(board.with_suffix(".png"), qr_modules(text), number)
-    write_partition(board.with_suffix(".bin"), names, code)
-    print(f"QR to pair it: {board.with_suffix('.png').relative_to(ROOT)}", file=sys.stderr)
+        setup = read_setup(read_config(args.chip, mac), saved)
+        values |= setup
+        if pairing:
+            # For the setup page, which copies it.
+            values["pair_code"] = re.sub(r"\D", "", pairing[1])
+        board = board.with_name(f"{board.name}-{args.kind}")
+        label = board.with_suffix(".svg")
+        write_label(label, setup, pairing and pairing[1])
+    if saved != before:
+        file.write_text(json.dumps(saved))
+    write_partition(board.with_suffix(".bin"), values)
+    print(f"its label, with the QR: {label.relative_to(ROOT)}", file=sys.stderr)
     print(board.with_suffix(".bin"))
 
 

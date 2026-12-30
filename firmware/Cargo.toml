@@ -90,14 +90,11 @@ overflow-checks = false
 opt-level = "z"
 
 [dependencies]
+esp32-base-adapters-idf = { path = "../crates/adapters-idf" }
 esp32-base-core = { path = "../crates/core" }
 esp-idf-svc = "0.54.2"
 # Leaves the debug and trace messages out of the image.
 log = { version = "0.4", features = ["release_max_level_info"] }
-
-# Only the probes in examples/ use it for now.
-[dev-dependencies]
-esp32-base-adapters-idf = { path = "../crates/adapters-idf" }
 
 [build-dependencies]
 embuild = "0.33.7"

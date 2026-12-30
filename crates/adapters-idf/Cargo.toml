@@ -14,4 +14,6 @@ workspace = "../../firmware"
 workspace = true
 
 [dependencies]
+esp32-base-core = { path = "../core" }
 esp-idf-svc = "0.54.2"
+log = "0.4"

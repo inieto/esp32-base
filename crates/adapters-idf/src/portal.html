@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Configurar el WiFi</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f8fafc;
+  --card: #fff;
+  --soft: #e8eef6;
+  --line: #cfd9e6;
+  --text: #0f172a;
+  --quiet: #526077;
+  --blue: #67b5fa;
+  --on-blue: #06203a;
+  --tile: #d9ecfe;
+  --accent: #0b63b8;
+  --bad: #fdeaea;
+  --bad-line: #d33a3a;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --page: #0b1220;
+  --card: #131c2e;
+  --soft: #1e293b;
+  --line: #2b3a52;
+  --text: #e2e8f0;
+  --quiet: #9aa8bd;
+  --tile: #11304f;
+  --accent: #67b5fa;
+  --bad: #3b1a20;
+  --bad-line: #f07178;
+} }
+* { box-sizing: border-box }
+body { font: 16px/1.5 Inter, system-ui, sans-serif; margin: 0 auto; padding: 28px 20px; max-width: 440px; background: var(--page); color: var(--text) }
+header { text-align: center; margin-bottom: 24px }
+svg { width: 64px; height: 64px; padding: 14px; border-radius: 18px; background: var(--tile); fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round }
+h1 { font-size: 25px; line-height: 1.25; margin: 16px 0 4px; letter-spacing: -.02em }
+p { margin: 10px 0 }
+small, .quiet { color: var(--quiet); font-size: 14px }
+button, input { font: inherit; color: inherit }
+#networks { border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden }
+.net { display: flex; align-items: center; gap: 12px; padding: 13px 16px; cursor: pointer }
+/* Ten networks, and the rest with a scroll. */
+#found { max-height: 510px; overflow-y: auto }
+.net + .net, #found:not(:empty) + .net { border-top: 1px solid var(--line) }
+.net span { flex: 1; overflow-wrap: anywhere }
+.net input { appearance: none; width: 18px; height: 18px; margin: 0; border: 2px solid var(--quiet); border-radius: 50% }
+.net input:checked { border: 6px solid var(--accent) }
+.net:has(:checked) { background: var(--soft); font-weight: 600 }
+.bars { display: flex; align-items: end; gap: 2px }
+.bars i { width: 4px; border-radius: 1px; background: var(--line) }
+.bars i.on { background: var(--accent) }
+.field { width: 100%; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card) }
+.field::placeholder { color: var(--quiet) }
+.show { display: flex; align-items: center; gap: 8px; margin: 12px 2px }
+.show input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent) }
+button { width: 100%; margin-top: 10px; padding: 12px; border: 0; border-radius: 10px; background: var(--soft); font-weight: 600; cursor: pointer }
+button.main { background: var(--blue); color: var(--on-blue) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.net :focus-visible { outline-offset: 3px }
+#problem { margin: 0 0 16px; padding: 12px 14px; border-left: 4px solid var(--bad-line); border-radius: 6px; background: var(--bad) }
+#trying { text-align: center }
+#google { margin-top: 24px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card) }
+h2 { font-size: 18px; margin: 0 }
+#code { display: block; margin: 12px 0; padding: 12px; border-radius: 10px; background: var(--soft); font: 600 20px/1.5 ui-monospace, monospace; white-space: pre-line }
+ol { margin: 16px 0 0; padding-left: 22px; text-align: left }
+li { margin: 6px 0 }
+footer { margin-top: 16px; text-align: center }
+[hidden] { display: none !important }
+</style>
+<svg hidden aria-hidden="true"><symbol id="wifi" viewBox="0 0 24 24"><path d="M2.5 9.5a14 14 0 0 1 19 0M6 13.3a9 9 0 0 1 12 0M9.4 17a4.2 4.2 0 0 1 5.2 0M12 20h.01"/></symbol></svg>
+<form id="form">
+  <header>
+    <svg aria-hidden="true"><use href="#wifi"/></svg>
+    <h1>Conectar a tu WiFi</h1>
+    <div id="model" class="quiet"></div>
+  </header>
+  <p id="problem" role="alert" hidden></p>
+  <div id="networks">
+    <div id="found"></div>
+    <label class="net"><input type="radio" name="pick" value=""><span>Otra red…</span></label>
+  </div>
+  <input id="name" class="field" type="text" placeholder="Nombre de la red" aria-label="Nombre de la red" maxlength="32" autocapitalize="off" autocomplete="off" hidden>
+  <div id="secret">
+    <input id="password" class="field" type="password" placeholder="Clave del WiFi" aria-label="Clave del WiFi" maxlength="63" autocapitalize="off" autocomplete="off">
+    <label class="show"><input id="show" type="checkbox"> Mostrar la clave</label>
+  </div>
+  <button class="main">Conectar</button>
+  <p id="copies" class="quiet" hidden>Al tocar Conectar también se copia el código para Google Home.</p>
+  <button type="button" id="scan">Buscar de nuevo</button>
+  <footer><small>Sólo aparecen redes de 2,4 GHz.</small></footer>
+</form>
+<div id="trying" role="status" hidden>
+  <header>
+    <svg aria-hidden="true"><use href="#wifi"/></svg>
+    <h1>Probando <span id="tried"></span>…</h1>
+  </header>
+  <p>La red del equipo se apaga y tu celular vuelve a tu WiFi.</p>
+  <p><b>Si la luz del equipo queda fija, ya está conectado.</b></p>
+  <p class="quiet">Si la red del equipo aparece de nuevo, volvé a conectarte: acá vas a ver qué pasó.</p>
+  <section id="google" hidden>
+    <h2>Agregalo a Google Home</h2>
+    <output id="code"></output>
+    <button type="button" class="main" id="copy">Copiar el código</button>
+    <ol>
+      <li>Esperá a que la luz del equipo quede fija.</li>
+      <li>En Google Home, agregá un dispositivo Matter y elegí usar el código.</li>
+      <li>Pegá el código. Tenés 15 minutos.</li>
+    </ol>
+  </section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const picked = () => document.querySelector("[name=pick]:checked");
+let trying = false, code = "";
+
+function update() {
+  const pick = picked();
+  $("name").hidden = !pick || pick.value !== "";
+  $("secret").hidden = !!pick && pick.dataset.open === "true";
+}
+
+function show(status) {
+  $("model").textContent = status.model;
+  code = status.code ?? "";
+  $("google").hidden = $("copies").hidden = !code;
+  // In groups, as on the label.
+  $("code").textContent = code.replace(/^(.{4})(.{3})(.{4})(.{5})(.{5})$/, "$1-$2-$3\n$4-$5");
+  const before = picked()?.value ?? status.failed?.name;
+  $("found").replaceChildren(...status.networks.map(network => {
+    const make = (tag, properties) => Object.assign(document.createElement(tag), properties);
+    const label = make("label", { className: "net" });
+    const input = make("input", { type: "radio", name: "pick", value: network.name, checked: network.name === before });
+    input.dataset.open = network.open;
+    const bars = make("div", { className: "bars", title: `Señal ${network.bars} de 4` });
+    for (let bar = 1; bar <= 4; bar++) {
+      bars.append(make("i", { className: bar <= network.bars ? "on" : "", style: `height: ${bar * 4}px` }));
+    }
+    // As text: the names come from strangers.
+    label.append(input, make("span", { textContent: network.name }));
+    if (network.open) label.append(make("small", { textContent: "sin clave" }));
+    label.append(bars);
+    return label;
+  }));
+  const texts = {
+    password: name => `La clave de ${name} no es correcta.`,
+    missing: name => `No encontré la red ${name}.`,
+    other: name => `No pude entrar a ${name}. Acercá el equipo al router y probá de nuevo.`,
+  };
+  $("problem").hidden = !status.failed;
+  if (status.failed) $("problem").textContent = texts[status.failed.problem](status.failed.name);
+  update();
+}
+
+async function load() {
+  try {
+    const status = await (await fetch("/status", { signal: AbortSignal.timeout(3000) })).json();
+    if (trying && !status.failed) return;
+    trying = false;
+    $("form").hidden = false;
+    $("trying").hidden = true;
+    show(status);
+  } catch { /* The hotspot is off: it tries again. */ }
+}
+
+const post = (path, body) => fetch(path, { method: "POST", headers: { "X-Setup": "1" }, body });
+
+// The modern way to copy only works on encrypted pages.
+function copyCode() {
+  if (!code) return;
+  const box = document.createElement("textarea");
+  box.value = code;
+  document.body.append(box);
+  box.select();
+  $("copy").textContent = document.execCommand("copy") ? "Código copiado" : "Copialo a mano";
+  box.remove();
+}
+$("copy").onclick = copyCode;
+
+$("form").onchange = event => {
+  if (event.target === $("show")) $("password").type = $("show").checked ? "text" : "password";
+  update();
+};
+$("scan").onclick = async () => {
+  $("scan").textContent = "Buscando…";
+  try { await post("/scan"); } catch { /* It shows what it had. */ }
+  setTimeout(async () => { await load(); $("scan").textContent = "Buscar de nuevo"; }, 4000);
+};
+$("form").onsubmit = async event => {
+  event.preventDefault();
+  // Now, because the phone can close this page when the hotspot goes away.
+  copyCode();
+  const pick = picked(), name = pick?.value || $("name").value;
+  const password = pick?.dataset.open === "true" ? "" : $("password").value;
+  let answer;
+  try { answer = await post("/network", new URLSearchParams({ name, password })); } catch { /* Below. */ }
+  if (!answer?.ok) {
+    $("problem").hidden = false;
+    $("problem").textContent = answer ? "Elegí una red. La clave tiene entre 8 y 63 caracteres." : "El equipo no contesta. Fijate si seguís en su red.";
+    return;
+  }
+  trying = true;
+  $("tried").textContent = name;
+  $("form").hidden = true;
+  $("trying").hidden = false;
+};
+load();
+setInterval(() => trying && load(), 3000);
+</script>
+</html>

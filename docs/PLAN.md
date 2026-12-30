@@ -258,17 +258,12 @@ Propuesta: **Básico por defecto y Cifrado a pedido**, con confirmación explíc
 no tiene el periférico HMAC, así que la ESP32-CAM queda en Básico. Cambiar de nivel obliga a
 reconfigurar el equipo.
 
-### Configuración inicial por BLE
+### Configuración inicial por la red propia del equipo
 
-Se usa el provisioning de Espressif (`wifi_provisioning`, seguridad 2): la clave de WiFi viaja cifrada
-y hay apps oficiales para el celular. La clave de emparejamiento es distinta en cada equipo. En
-ESP-IDF 6 ese componente cambia de lugar, así que queda detrás de un puerto.
-
-**Con Matter, el WiFi lo configura la app Google Home**, también por BLE. Para no tener dos sistemas
-compitiendo, un equipo nuevo ofrece uno solo: Matter si el módulo está incluido, y si no el de
-Espressif. El AP de rescate con la web funciona siempre, y un equipo configurado así puede sumarse
-después a Google Home. Eso ya está probado en el C3, sin BLE en la imagen
-([mediciones](MEDICIONES.md), sección 8).
+Un equipo que no conoce ninguna red crea la suya, con una página para elegir el WiFi de la casa. No hace
+falta una app ni Bluetooth. La clave de esa red son palabras al azar, distintas en cada equipo, o queda
+abierta si así se configura. Con Matter, la página copia además el código para Google Home. Detalles en el
+[ADR 0008](adr/0008-setup-on-its-own-network.md).
 
 Aparte, BLE puede quedar activo como consola, salvo en un C3 con Matter y web: no alcanza la RAM. El emparejamiento se elige: PIN al azar (con pantalla),
 PIN fijo propio del equipo, o sin PIN y sólo lectura.

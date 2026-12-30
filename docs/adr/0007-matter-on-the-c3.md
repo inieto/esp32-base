@@ -37,5 +37,5 @@ MQTT fit together.
 with an image that has no BLE. That image takes 1406 KiB, leaves 134 KB of RAM free while pairing, and
 needs no restart. It worked both times with the QR read by Google Lens. It also worked with the 21-digit
 code, which has the vendor and the product, pasted in Google Home. The 11-digit code never worked, and a
-web page cannot open Google Home with an `MT:` link. It needs another way to enter the WiFi, such as a
-setup page on the board's own network. Which of the two a C3 uses by default is still open.
+web page cannot open Google Home with an `MT:` link. A C3 uses this way, and gets the WiFi from a setup
+page on its own network ([0008](0008-setup-on-its-own-network.md)).

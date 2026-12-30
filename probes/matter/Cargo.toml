@@ -68,7 +68,7 @@ workspace = true
 [features]
 # BLE first and WiFi afterwards, instead of both at once.
 serial-commissioning = []
-# WiFi only: it joins the network written to the board, and pairs over it. The image has no BLE.
+# WiFi only: someone enters the network in the setup page, and it pairs over it. The image has no BLE.
 operational = []
 
 [profile.release]
@@ -86,6 +86,7 @@ overflow-checks = false
 
 [dependencies]
 esp32-base-adapters-idf = { path = "../../crates/adapters-idf" }
+esp32-base-core = { path = "../../crates/core" }
 anyhow = "1"
 embassy-time-queue-utils = { version = "0.3", features = ["generic-queue-64"] }
 esp-idf-svc = { version = "0.54.2", features = ["critical-section"] }

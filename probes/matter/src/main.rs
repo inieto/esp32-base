@@ -6,13 +6,31 @@
 #![forbid(unsafe_code)]
 #![recursion_limit = "256"]
 
+/// The LED and the BOOT button: those of a C3 SuperMini, our only RISC-V board, or of most ESP32 boards.
+#[cfg(target_arch = "riscv32")]
+macro_rules! board_pins {
+    ($peripherals:ident) => {
+        ($peripherals.pins.gpio8, $peripherals.pins.gpio9)
+    };
+}
+#[cfg(not(target_arch = "riscv32"))]
+macro_rules! board_pins {
+    ($peripherals:ident) => {
+        ($peripherals.pins.gpio2, $peripherals.pins.gpio0)
+    };
+}
+
+#[cfg(feature = "operational")]
+mod join_home;
 #[path = "../../../firmware/examples/probe/mod.rs"]
 mod probe;
 
 use std::cell::RefCell;
 use std::pin::pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(feature = "operational")]
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 use std::thread::{Builder, sleep};
 use std::time::Duration;
 
@@ -26,11 +44,18 @@ use esp_idf_svc::http::Method;
 use esp_idf_svc::http::server::{Configuration as HttpConfiguration, EspHttpServer};
 use esp_idf_svc::io::Write as _;
 use esp_idf_svc::io::vfs::MountedEventfs;
-use esp_idf_svc::netif::IpEvent;
 use esp_idf_svc::nvs::{EspCustomNvsPartition, EspDefaultNvsPartition, EspNvs};
 use esp_idf_svc::sys::EspError;
 use esp_idf_svc::timer::EspTaskTimerService;
 use esp32_base_adapters_idf::heap::LocalMinimum;
+#[cfg(feature = "operational")]
+use esp32_base_adapters_idf::store::NetworkStore;
+use esp32_base_adapters_idf::store::Settings;
+use esp32_base_adapters_idf::wifi::HomeLink;
+#[cfg(feature = "operational")]
+use esp32_base_core::Network;
+#[cfg(feature = "operational")]
+use esp32_base_core::setup::{Action, Event, Problem, Setup};
 use rs_matter_espidf::init_async_io;
 use rs_matter_espidf::matter::crypto::{Crypto, default_crypto};
 use rs_matter_espidf::matter::dm::clusters::app::on_off::test::TestOnOffDeviceLogic;
@@ -38,15 +63,19 @@ use rs_matter_espidf::matter::dm::clusters::app::on_off::{
     self, EffectVariantEnum, OnOffHandler, OnOffHooks, StartUpOnOffEnum,
 };
 use rs_matter_espidf::matter::dm::clusters::desc::{ClusterHandler as _, DescHandler};
+#[cfg(feature = "operational")]
 use rs_matter_espidf::matter::dm::clusters::net_comm::{Networks, WirelessCreds, store_networks};
 use rs_matter_espidf::matter::dm::clusters::sw_diag::SwDiag as _;
 use rs_matter_espidf::matter::dm::devices::DEV_TYPE_ON_OFF_LIGHT;
 use rs_matter_espidf::matter::dm::devices::test::{DAC_PRIVKEY, TEST_DEV_ATT, TEST_DEV_DET};
 use rs_matter_espidf::matter::dm::endpoints::ROOT_ENDPOINT_ID;
+#[cfg(feature = "operational")]
 use rs_matter_espidf::matter::dm::networks::wireless::WifiNetworks;
 use rs_matter_espidf::matter::dm::{Async, Cluster, Dataver, EmptyHandler, Endpoint, Node};
 use rs_matter_espidf::matter::pairing::{Spake2pVerifierPassword, Spake2pVerifierPasswordRef};
-use rs_matter_espidf::matter::persist::{KvBlobStoreAccess, NETWORKS_KEY, VENDOR_KEYS_START};
+use rs_matter_espidf::matter::persist::VENDOR_KEYS_START;
+#[cfg(feature = "operational")]
+use rs_matter_espidf::matter::persist::{KvBlobStoreAccess, NETWORKS_KEY};
 use rs_matter_espidf::matter::stack::MatterStack;
 use rs_matter_espidf::matter::stack::wireless::BTP_BUMP_SIZE;
 use rs_matter_espidf::matter::utils::futures::{Either, select};
@@ -132,16 +161,38 @@ fn main() -> Result<(), anyhow::Error> {
     println!("STACK,{}", size_of::<Stack>());
 
     let events = EspSystemEventLoop::take()?;
-    let online = Arc::new(AtomicBool::new(false));
-    let has_address = online.clone();
-    let _subscription = events.subscribe::<IpEvent<'_>, _>(move |event| {
-        if matches!(event, IpEvent::DhcpIpAssigned(_)) {
-            has_address.store(true, Ordering::Relaxed);
+    let nvs = EspDefaultNvsPartition::take()?;
+    #[cfg(feature = "operational")]
+    let (store, network) = {
+        let store = NetworkStore::open(nvs.clone())?;
+        let network = store.load()?;
+        match network {
+            Some(network) if !store.needs_rescue()? => (store, network),
+            _ => {
+                let Err(error) = join_home::run(events, nvs, store);
+                println!("SETUP,{error}");
+                sleep(Duration::from_secs(10));
+                restart();
+            }
         }
-    })?;
+    };
+    // After the setup, which moves the radio on its own.
+    let link = HomeLink::follow(&events, Settings::read_wifi_power()?)?;
+    let online = link.online();
+    #[cfg(feature = "operational")]
+    let home = Home {
+        store,
+        network,
+        online: online.clone(),
+    };
 
     let matter = Builder::new().stack_size(MATTER_THREAD_STACK).spawn(|| {
-        let result = block_on(pin!(run_matter(events)));
+        let result = block_on(pin!(run_matter(
+            events,
+            nvs,
+            #[cfg(feature = "operational")]
+            home,
+        )));
         println!("MATTER,ended,{result:?}");
     })?;
 
@@ -188,7 +239,11 @@ fn measure_web() -> Result<(), anyhow::Error> {
     Ok(())
 }
 
-async fn run_matter(events: EspSystemEventLoop) -> Result<(), anyhow::Error> {
+async fn run_matter(
+    events: EspSystemEventLoop,
+    nvs: EspDefaultNvsPartition,
+    #[cfg(feature = "operational")] home: Home,
+) -> Result<(), anyhow::Error> {
     let (names, code) =
         read_identity().context("no identity: write the board with tools/flash.sh")?;
     let names: &'static BasicInfoConfig<'static> = Box::leak(Box::new(names));
@@ -200,14 +255,9 @@ async fn run_matter(events: EspSystemEventLoop) -> Result<(), anyhow::Error> {
     ));
 
     let timers = EspTaskTimerService::new()?;
-    let nvs = EspDefaultNvsPartition::take()?;
     let peripherals = Peripherals::take()?;
     let modem = peripherals.modem;
-    // The blue LED of a C3 SuperMini, our only RISC-V board, and the one of most ESP32 boards.
-    #[cfg(target_arch = "riscv32")]
-    let (led_pin, boot_pin) = (peripherals.pins.gpio8, peripherals.pins.gpio9);
-    #[cfg(not(target_arch = "riscv32"))]
-    let (led_pin, boot_pin) = (peripherals.pins.gpio2, peripherals.pins.gpio0);
+    let (led_pin, boot_pin) = board_pins!(peripherals);
     let led = Led::new(led_pin)?;
     let button = PinDriver::input(boot_pin, Pull::Up)?;
     // It unmounts when dropped, and `init_async_io` does not keep it: this has to own it.
@@ -246,34 +296,45 @@ async fn run_matter(events: EspSystemEventLoop) -> Result<(), anyhow::Error> {
     let store = stack.kv(store);
 
     let wifi = EspMatterWifi::new_with_builtin_mdns(modem, events, timers, nvs.clone(), stack);
-    if cfg!(feature = "operational") && !stack.matter().has_fabrics() {
-        store_wifi(&store)?;
+    #[cfg(feature = "operational")]
+    {
+        // The setup page is the only one that changes the network.
+        store_wifi(&home.network, &store)?;
+        println!("MODE,wifi");
+        let light = pin!(stack.run_wifi_oper(wifi, &crypto, (NODE, &handler), &store, ()));
+        match select(light, pin!(home.wait_until_lost(&button))).await {
+            Either::First(result) => return Ok(result?),
+            Either::Second(Action::OpenHotspot) => {
+                println!("LOST,restarting");
+                home.store.set_rescue(true)?;
+                restart();
+            }
+            Either::Second(_) => home.store.forget()?,
+        }
     }
-    if cfg!(feature = "operational") || stack.matter().has_fabrics() {
+    // Compiled out, not just skipped: the image would have all of BLE otherwise.
+    #[cfg(not(feature = "operational"))]
+    if stack.matter().has_fabrics() {
         println!("MODE,wifi");
         let light = pin!(stack.run_wifi_oper(wifi, &crypto, (NODE, &handler), &store, ()));
         if let Either::First(result) = select(light, pin!(wait_until_held(&button))).await {
             return Ok(result?);
         }
     } else {
-        // Compiled out, not just skipped: the image would have all of BLE otherwise.
-        #[cfg(not(feature = "operational"))]
-        {
-            println!("MODE,pairing");
-            #[cfg(not(feature = "serial-commissioning"))]
-            let light = pin!(stack.run_wifi(wifi, &crypto, (NODE, &handler), &store, ()));
-            #[cfg(feature = "serial-commissioning")]
-            let light = pin!(stack.run_wifi_no_coex(wifi, &crypto, (NODE, &handler), &store, ()));
-            let (paired, held) = (wait_until_paired(stack), wait_until_held(&button));
-            match select(light, pin!(select(pin!(paired), pin!(held)))).await {
-                Either::First(result) => return Ok(result?),
-                // Bluetooth takes RAM until the board restarts, and a light in a home does not need it.
-                Either::Second(Either::First(())) => {
-                    println!("PAIRED,restarting");
-                    restart();
-                }
-                Either::Second(Either::Second(())) => {}
+        println!("MODE,pairing");
+        #[cfg(not(feature = "serial-commissioning"))]
+        let light = pin!(stack.run_wifi(wifi, &crypto, (NODE, &handler), &store, ()));
+        #[cfg(feature = "serial-commissioning")]
+        let light = pin!(stack.run_wifi_no_coex(wifi, &crypto, (NODE, &handler), &store, ()));
+        let (paired, held) = (wait_until_paired(stack), wait_until_held(&button));
+        match select(light, pin!(select(pin!(paired), pin!(held)))).await {
+            Either::First(result) => return Ok(result?),
+            // Bluetooth takes RAM until the board restarts, and a light in a home does not need it.
+            Either::Second(Either::First(())) => {
+                println!("PAIRED,restarting");
+                restart();
             }
+            Either::Second(Either::Second(())) => {}
         }
     }
     // The button was held: forget the home and its WiFi, and start again as a new light.
@@ -291,6 +352,7 @@ async fn run_matter(events: EspSystemEventLoop) -> Result<(), anyhow::Error> {
 }
 
 /// Ends when the BOOT button has been down for five seconds without a break.
+#[cfg(not(feature = "operational"))]
 async fn wait_until_held(button: &PinDriver<'_, Input>) {
     let mut tenths = 0_u32;
     while tenths < 50 {
@@ -314,17 +376,56 @@ async fn wait_until_paired(stack: &Stack) {
     Timer::after_secs(15).await;
 }
 
-/// Joins the WiFi that `tools/flash.sh` wrote to this board, to pair without BLE. A setup page would
-/// store the network that someone typed in the same way.
-fn store_wifi(store: impl KvBlobStoreAccess) -> Result<(), anyhow::Error> {
-    let nvs = EspNvs::new(EspCustomNvsPartition::take("identity")?, "identity", false)?;
-    let (mut ssid, mut pass) = ([0; 33], [0; 65]);
-    let ssid = nvs.get_str("wifi_ssid", &mut ssid)?.context("wifi_ssid")?;
-    let pass = nvs.get_str("wifi_pass", &mut pass)?.context("wifi_pass")?;
+/// The home that the setup page found.
+#[cfg(feature = "operational")]
+struct Home {
+    store: NetworkStore,
+    network: Network,
+    online: Arc<AtomicBool>,
+}
+
+#[cfg(feature = "operational")]
+impl Home {
+    /// Ends when someone holds the button, or after too long without the network. Matter moves the
+    /// radio, so of what [`Setup`] decides only the end matters.
+    async fn wait_until_lost(&self, button: &PinDriver<'_, Input>) -> Action {
+        const ROUND: Duration = Duration::from_millis(100);
+        let (mut setup, _) = Setup::start(true);
+        let mut held = 0_u32;
+        loop {
+            Timer::after_millis(100).await;
+            held = if button.is_low() {
+                held.saturating_add(1)
+            } else {
+                0
+            };
+            let tick = Event::Tick {
+                elapsed: ROUND,
+                guests: false,
+            };
+            let event = if held >= 50 {
+                Event::ButtonHeld
+            } else if self.online.load(Ordering::Relaxed) {
+                Event::Joined
+            } else {
+                Event::Failed(Problem::Other)
+            };
+            for action in [setup.handle(tick), setup.handle(event)] {
+                if let Some(action @ (Action::Forget | Action::OpenHotspot)) = action {
+                    return action;
+                }
+            }
+        }
+    }
+}
+
+/// Tells Matter which network to join.
+#[cfg(feature = "operational")]
+fn store_wifi(network: &Network, store: impl KvBlobStoreAccess) -> Result<(), anyhow::Error> {
     let mut networks = WifiNetworks::<1>::new();
     let creds = WirelessCreds::Wifi {
-        ssid: ssid.as_bytes(),
-        pass: pass.as_bytes(),
+        ssid: network.name().as_bytes(),
+        pass: network.password().as_bytes(),
     };
     Networks::add_or_update(&mut networks, &creds).map_err(|error| anyhow::anyhow!("{error:?}"))?;
     // Matter only connects to networks that are not in the middle of a change.
