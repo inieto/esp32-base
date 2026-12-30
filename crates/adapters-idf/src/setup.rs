@@ -223,13 +223,11 @@ impl Runner {
         self.wifi.open_hotspot(&self.settings.hotspot)?;
         let networks = self.wifi.scan()?;
         let saved = self.store.load()?;
-        // A board with a saved network is probably in an app already.
-        let is_new = saved.is_none();
         let tried = self.chosen.take().or(saved);
         {
             let mut status = self.status();
             status.networks = networks;
-            status.pairing_code = self.settings.pairing_code.clone().filter(|_| is_new);
+            status.pairing_code.clone_from(&self.settings.pairing_code);
             status.failed = tried.map(|network| network.name().to_owned()).zip(problem);
         }
         let address = self.settings.hotspot.address;

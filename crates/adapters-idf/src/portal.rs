@@ -26,7 +26,7 @@ const MAX_FORM: usize = 400;
 pub struct Status {
     /// What the board is.
     pub model: String,
-    /// The digits to add the board to an app, if it is new.
+    /// The digits to add the board to an app, if it has Matter.
     pub pairing_code: Option<String>,
     /// The networks in range.
     pub networks: Vec<Found>,

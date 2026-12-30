@@ -249,8 +249,14 @@ y copia el código, y la placa se reinicia como luz de Matter.
 - La librería de Matter espera 15 segundos después de cada intento sin respuesta, y una vez tardó 48 en
   entrar. Ahora la placa reintenta enseguida.
 
-**Sin probar en la placa:** el aviso de clave incorrecta, el rescate a los 5 minutos, la red sin clave, otros
-celulares, y el ESP32 y el S3.
+**Rescate y clave incorrecta,** probados el 2026-12-30 con una red guardada que no existe:
+
+- A los 5 minutos la placa se reinició, probó una vez más durante 20 segundos y abrió su red. El celular
+  mostró que no encontraba la red.
+- Con una clave incorrecta, la red de la placa volvió a los 8 segundos, con el aviso. Con la correcta, entró
+  en 6 segundos.
+
+**Sin probar en la placa:** la red sin clave, otros celulares, y el ESP32 y el S3.
 
 ## 10. Cifrado de lo que guarda la placa
 
