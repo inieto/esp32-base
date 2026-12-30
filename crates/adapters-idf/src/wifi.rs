@@ -28,6 +28,8 @@ const REJECTIONS: u32 = 2;
 /// The reasons of `wifi_err_reason_t` when the router does not answer, is gone, or is not found. With
 /// others, such as those of Matter leaving a network to change it, nobody else should move the radio.
 const NO_ANSWER: [u16; 3] = [2, 200, 201];
+/// The reason when the network is there, but not with the security that the board asked for.
+const OTHER_SECURITY: u16 = 210;
 
 /// A network in range.
 #[derive(Debug, Clone)]
@@ -53,6 +55,8 @@ enum State {
     Joining {
         since: Instant,
         asked: bool,
+        /// Whether it tries without a password.
+        open: bool,
         rejections: u32,
         problem: Problem,
     },
@@ -218,6 +222,7 @@ impl Wifi {
         self.state = State::Joining {
             since: Instant::now(),
             asked: false,
+            open,
             rejections: 0,
             problem: Problem::Other,
         };
@@ -239,12 +244,18 @@ impl Wifi {
             State::Joining {
                 since,
                 asked,
+                open,
                 rejections,
                 problem,
             } => {
                 let reason = self.link.lost.swap(0, Ordering::Relaxed);
                 if reason != 0 {
-                    *problem = problem_of(reason);
+                    log::info!("not in the network yet, reason {reason}");
+                    *problem = if *open && reason == OTHER_SECURITY {
+                        Problem::WrongPassword
+                    } else {
+                        problem_of(reason)
+                    };
                     *asked = false;
                     // A single search often misses a network that is there.
                     if *problem == Problem::WrongPassword {

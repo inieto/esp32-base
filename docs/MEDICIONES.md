@@ -255,6 +255,8 @@ y copia el código, y la placa se reinicia como luz de Matter.
   mostró que no encontraba la red.
 - Con una clave incorrecta, la red de la placa volvió a los 8 segundos, con el aviso. Con la correcta, entró
   en 6 segundos.
+- Sin escribir la clave de una red que la necesita, la placa buscaba 20 segundos y aconsejaba acercarla al
+  router. Ahora la página avisa que falta. Si igual lo intenta, avisa a los 5 segundos: 4 de 4 veces.
 
 **Sin probar en la placa:** la red sin clave, otros celulares, y el ESP32 y el S3.
 

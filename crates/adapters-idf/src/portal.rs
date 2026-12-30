@@ -35,6 +35,15 @@ pub struct Status {
 }
 
 impl Status {
+    /// Whether a network in range needs a password and has none.
+    fn lacks_password(&self, network: &Network) -> bool {
+        network.password().is_empty()
+            && self
+                .networks
+                .iter()
+                .any(|found| found.name == network.name() && !found.open)
+    }
+
     fn to_json(&self) -> String {
         let mut json = format!("{{\"model\":{},\"networks\":[", JsonText(&self.model));
         for (index, network) in self.networks.iter().enumerate() {
@@ -145,8 +154,12 @@ impl Portal {
                 .ok()
                 .filter(|form| form.len() <= MAX_FORM)
                 .and_then(|form| Network::from_form(form).ok());
-            // The page waits for the result of this one.
-            shown.lock().unwrap_or_else(PoisonError::into_inner).failed = None;
+            let network = {
+                let mut status = shown.lock().unwrap_or_else(PoisonError::into_inner);
+                // The page waits for the result of this one.
+                status.failed = None;
+                network.filter(|network| !status.lacks_password(network))
+            };
             let accepted =
                 network.is_some_and(|network| sender.send(Request::Join(network)).is_ok());
             request.into_status_response(if accepted { 202 } else { 400 })?;

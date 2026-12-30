@@ -199,10 +199,16 @@ $("scan").onclick = async () => {
 };
 $("form").onsubmit = async event => {
   event.preventDefault();
-  // Now, because the phone can close this page when the hotspot goes away.
-  copyCode();
   const pick = picked(), name = pick?.value || $("name").value;
   const password = pick?.dataset.open === "true" ? "" : $("password").value;
+  if (pick?.dataset.open === "false" && !password) {
+    $("problem").hidden = false;
+    $("problem").textContent = `Falta la clave de ${name}.`;
+    $("password").focus();
+    return;
+  }
+  // Now, because the phone can close this page when the hotspot goes away.
+  copyCode();
   let answer;
   try { answer = await post("/network", new URLSearchParams({ name, password })); } catch { /* Below. */ }
   if (!answer?.ok) {
