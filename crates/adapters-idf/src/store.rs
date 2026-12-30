@@ -66,7 +66,7 @@ impl Settings {
     }
 }
 
-/// The network of the home. It is not encrypted: whoever has the board can read it.
+/// The network of the home. Whoever has the board can read it, unless it was built with `ENCRYPTED`.
 #[expect(
     missing_debug_implementations,
     reason = "the storage of esp-idf-svc has none"

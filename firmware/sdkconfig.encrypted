@@ -1,0 +1,6 @@
+# Added when ENCRYPTED is set: what the board saves is encrypted with a key that its chip keeps in an
+# eFuse. The ESP32 cannot do it (docs/adr/0009-encrypted-storage.md).
+CONFIG_NVS_ENCRYPTION=y
+CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC=y
+# The last key block. tools/encryption_key.sh writes the same one.
+CONFIG_NVS_SEC_HMAC_EFUSE_KEY_ID=5

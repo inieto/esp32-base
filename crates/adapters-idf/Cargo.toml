@@ -17,3 +17,6 @@ workspace = true
 esp32-base-core = { path = "../core" }
 esp-idf-svc = "0.54.2"
 log = "0.4"
+
+[build-dependencies]
+embuild = "0.33.7"

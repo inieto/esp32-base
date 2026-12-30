@@ -10,7 +10,7 @@ use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::gpio::{Level, PinDriver, Pull};
 use esp_idf_svc::hal::peripherals::Peripherals;
 use esp_idf_svc::hal::reset::restart;
-use esp_idf_svc::nvs::EspDefaultNvsPartition;
+use esp32_base_adapters_idf::nvs;
 use esp32_base_adapters_idf::setup::{Panel, Progress, Runner};
 use esp32_base_adapters_idf::store::{NetworkStore, Settings};
 use esp32_base_adapters_idf::wifi::Wifi;
@@ -62,7 +62,7 @@ fn run() -> Result<Infallible, Box<dyn Error>> {
         led_on: LED_ON,
         button: PinDriver::input(button, Pull::Up)?,
     };
-    let store = NetworkStore::open(EspDefaultNvsPartition::take()?)?;
+    let store = NetworkStore::open(nvs::open()?)?;
     let wifi = Wifi::new(peripherals.modem, EspSystemEventLoop::take()?, &settings)?;
     let first = Setup::start(store.load()?.is_some());
     let mut runner = Runner::new(settings, store, wifi, panel, first)?;

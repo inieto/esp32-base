@@ -161,7 +161,7 @@ fn main() -> Result<(), anyhow::Error> {
     println!("STACK,{}", size_of::<Stack>());
 
     let events = EspSystemEventLoop::take()?;
-    let nvs = EspDefaultNvsPartition::take()?;
+    let nvs = esp32_base_adapters_idf::nvs::open()?;
     #[cfg(feature = "operational")]
     let (store, network) = {
         let store = NetworkStore::open(nvs.clone())?;

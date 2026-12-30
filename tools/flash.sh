@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes an image built by tools/build.sh to a board. It OVERWRITES what the board has.
-# It needs an active ESP-IDF environment.
+# It needs an active ESP-IDF environment, and the same ENCRYPTED as tools/build.sh.
 # Usage: tools/flash.sh c3|esp32|s3 PORT [web|web-ble|mqtt|matter|matter-serial|matter-operational]
 set -euo pipefail
 
@@ -19,6 +19,18 @@ if [ -n "${3:-}" ]; then
   esac
 else
   out=target/$target/release image=$out/esp32-base-firmware.bin
+fi
+if [ -n "${ENCRYPTED:-}" ]; then
+  plain=$out
+  case "${3:-}" in
+    "") out=target/base-$1-encrypted-$ENCRYPTED/$target/release ;;
+    *) out=target/matter-$1-encrypted-$ENCRYPTED/$target/release ;;
+  esac
+  image=$out${image#"$plain"}
+fi
+if [ "${ENCRYPTED:-}" = 1 ]; then
+  purpose=$(python -m espefuse --chip "$mcu" --port "$port" summary --format value_only KEY_PURPOSE_5 | tail -1)
+  [ "$purpose" = HMAC_UP ] || { echo "error: this board has no key: see tools/encryption_key.sh" >&2; exit 1; }
 fi
 
 python "$IDF_PATH/components/partition_table/gen_esp32part.py" --quiet --flash-size 4MB partitions.csv "$out/partitions.bin"

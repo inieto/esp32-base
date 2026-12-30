@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Checks the firmware and its probes with clippy, for the ESP32. Any warning is an error.
-# Usage: tools/clippy.sh [base|ble|matter]   Without a part, it checks all of them.
+# Checks the firmware and its probes with clippy, for the ESP32, and what only the S3 has. Any
+# warning is an error.
+# Usage: tools/clippy.sh [base|ble|matter|encrypted]   Without a part, it checks all of them.
 set -euo pipefail
 cd "$(dirname "$0")/../firmware"
 export MCU=esp32 CARGO_WORKSPACE_DIR=$PWD
@@ -20,8 +21,15 @@ part() {
       export CARGO_TARGET_DIR=$PWD/target/matter-esp32
       check --manifest-path ../probes/matter/Cargo.toml
       check --manifest-path ../probes/matter/Cargo.toml --features operational ;;
-    *) echo "usage: $0 [base|ble|matter]" >&2; exit 2 ;;
+    encrypted)
+      for more in "" ";sdkconfig.simulated"; do
+        MCU=esp32s3 CARGO_TARGET_DIR=$PWD/target/encrypted-s3${more:+-simulated} \
+        ESP_IDF_SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.encrypted$more" \
+          cargo +esp clippy --release --locked --target xtensa-esp32s3-espidf --workspace --bins --lib \
+          -- -D warnings
+      done ;;
+    *) echo "usage: $0 [base|ble|matter|encrypted]" >&2; exit 2 ;;
   esac
 }
 
-if [ $# -gt 0 ]; then part "$1"; else part base; part ble; part matter; fi
+if [ $# -gt 0 ]; then part "$1"; else part base; part ble; part matter; part encrypted; fi

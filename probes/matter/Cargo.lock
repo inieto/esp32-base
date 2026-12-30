@@ -936,6 +936,7 @@ dependencies = [
 name = "esp32-base-adapters-idf"
 version = "0.0.1"
 dependencies = [
+ "embuild",
  "esp-idf-svc",
  "esp32-base-core",
  "log",

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds the reference firmware, or a phase 1 probe, for one chip and checks that it fits.
 # Usage: tools/build.sh c3|esp32|s3 [web|web-ble|mqtt|matter|matter-serial|matter-operational]
+# ENCRYPTED=1 encrypts what the board saves, on a C3 or an S3 with a key (tools/encryption_key.sh).
+# ENCRYPTED=simulated tests that without a key: it protects nothing.
 set -euo pipefail
 
 usage() { echo "usage: $0 c3|esp32|s3 [web|web-ble|mqtt|matter|matter-serial|matter-operational]" >&2; exit 2; }
@@ -40,6 +42,19 @@ case "${2:-}" in
     export CARGO_TARGET_DIR=$PWD/$dir CARGO_WORKSPACE_DIR=$PWD
     export ESP_IDF_SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ble;sdkconfig.matter" ;;
   *) usage ;;
+esac
+
+case "${ENCRYPTED:-}" in
+  "") ;;
+  1|simulated)
+    [ "$1" != esp32 ] || { echo "error: the ESP32 cannot encrypt what it saves" >&2; exit 1; }
+    case "${2:-}" in ""|matter*) ;; *) echo "error: this probe saves nothing" >&2; exit 1 ;; esac
+    dir=$([ "$dir" = target ] && echo "target/base-$1" || echo "$dir")-encrypted-$ENCRYPTED
+    export CARGO_TARGET_DIR=$PWD/$dir CARGO_WORKSPACE_DIR=$PWD
+    ESP_IDF_SDKCONFIG_DEFAULTS="${ESP_IDF_SDKCONFIG_DEFAULTS:-sdkconfig.defaults};sdkconfig.encrypted"
+    if [ "$ENCRYPTED" = simulated ]; then ESP_IDF_SDKCONFIG_DEFAULTS+=";sdkconfig.simulated"; fi
+    export ESP_IDF_SDKCONFIG_DEFAULTS ;;
+  *) echo "error: ENCRYPTED must be 1 or simulated" >&2; exit 2 ;;
 esac
 
 # Warnings are errors only for our code: cargo does not show those of the dependencies.

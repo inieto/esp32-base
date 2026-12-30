@@ -30,7 +30,7 @@ needs another way to get the WiFi of the home. It must not need an app or an acc
 
 **Consequences.**
 
-- The WiFi password is saved without encryption: whoever has the board can read it. Encrypting it is
-  pending. It needs an eFuse, which rule 7 of `AGENTS.md` forbids, so it will be a separate decision.
+- The WiFi password is saved without encryption: whoever has the board can read it. Encrypting it
+  is an option ([0009](0009-encrypted-storage.md)).
 - The page is only in Spanish.
 - Whoever has the label can set the board up, but only while its network is on.

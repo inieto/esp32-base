@@ -1,0 +1,2 @@
+# Added when ENCRYPTED=simulated, to test the encryption without writing any eFuse: they are a copy in RAM.
+CONFIG_EFUSE_VIRTUAL=y

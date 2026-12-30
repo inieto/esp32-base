@@ -499,11 +499,12 @@ reinicios. Hasta entonces, la cámara de la impresora sigue con su firmware actu
 
 **Tomadas el 2026-12-27:** repo público, nombre `esp32-base`, licencia MIT o Apache-2.0, Matter primero.
 
+**Tomada el 2026-12-30:** cifrar lo guardado es una opción, apagada por defecto
+([ADR 0009](adr/0009-encrypted-storage.md)). No se grabó ninguna eFuse.
+
 **Pendientes:**
 
-1. **¿Se acepta grabar un eFuse** en C3 y S3 para cifrar la clave de WiFi? Propuesta: opcional y apagado
-   por defecto.
-2. **¿Tiene que hablar con nodos Meshtastic?** Propuesta: no, un protocolo propio con sus mismas ideas.
+1. **¿Tiene que hablar con nodos Meshtastic?** Propuesta: no, un protocolo propio con sus mismas ideas.
    Ser compatible obliga a seguir sus cambios y a heredar sus límites. Si hace falta, un módulo puente
    puede conectarse por serie o MQTT a un nodo Meshtastic real.
 

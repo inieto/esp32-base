@@ -24,7 +24,8 @@ New crates (modules, adapters, boards, testkit) are created when a phase needs t
 4. Never copy GPL code (Meshtastic, Prusa styles). Ideas are fine, code is not.
 5. Review a dependency before adding it, and keep it pinned in `Cargo.lock`.
 6. Never commit secrets, device backups or keys, and never log them.
-7. Never write eFuses, and never enable Secure Boot or Flash Encryption: they are irreversible.
+7. Never write eFuses, and never enable Secure Boot or Flash Encryption: they are irreversible. Only a
+   person may run `tools/encryption_key.sh` on a board ([ADR 0009](docs/adr/0009-encrypted-storage.md)).
 8. Say "builds" or "tested on hardware", and never the second without having done it.
 9. Code, ADRs and commits in English.
 

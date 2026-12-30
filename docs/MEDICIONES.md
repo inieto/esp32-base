@@ -252,6 +252,24 @@ y copia el código, y la placa se reinicia como luz de Matter.
 **Sin probar en la placa:** el aviso de clave incorrecta, el rescate a los 5 minutos, la red sin clave, otros
 celulares, y el ESP32 y el S3.
 
+## 10. Cifrado de lo que guarda la placa
+
+Probado el 2026-12-30 en el C3 con `ENCRYPTED=simulated`: eFuses simuladas y una clave de prueba. Se leyó la
+partición `nvs` con un cable y se buscó la clave del WiFi.
+
+| | Veces que aparece la clave del WiFi |
+|---|---|
+| Sin cifrar, como estaba | 73 |
+| Cifrada | 0 |
+| Cifrada, después de descifrarla en la computadora con la clave de prueba | 6 |
+
+- La luz de Matter arrancó dos veces y entró al WiFi guardado, en 5 y 7 segundos.
+- Con la eFuse vacía, el firmware se negó a abrir el almacenamiento y no grabó nada.
+- El cifrado suma unos 10 KiB: la luz de Matter pasa de 1451 a 1461 KiB, y la base del C3 de 895 a 906.
+- `tools/encryption_key.sh` se probó sólo con el simulador de `espefuse`, para C3 y S3.
+
+**Sin probar:** una clave real en una eFuse, el S3, y emparejar con Google Home con el cifrado activado.
+
 ## Cómo repetirlo
 
 Con el entorno de ESP-IDF activo. `flash.sh` borra lo que tenga la placa.

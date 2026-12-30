@@ -62,7 +62,7 @@ jobs:
       fail-fast: false
       matrix:
         # A script of tools/ and its arguments.
-        task: [build c3, build esp32, build s3, build c3 matter, clippy base, clippy ble, clippy matter]
+        task: [build c3, build esp32, build s3, build c3 matter, clippy base, clippy ble, clippy matter, clippy encrypted]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
