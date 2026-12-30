@@ -2,7 +2,7 @@
 <html lang="es">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Configurar el WiFi</title>
+<title>Configuración WiFi</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -80,7 +80,7 @@ footer { margin-top: 16px; text-align: center }
 <form id="form">
   <header>
     <svg aria-hidden="true"><use href="#wifi"/></svg>
-    <h1>Conectar a tu WiFi</h1>
+    <h1>Configuración WiFi</h1>
     <div id="model" class="quiet"></div>
   </header>
   <p id="problem" role="alert" hidden></p>
@@ -90,8 +90,8 @@ footer { margin-top: 16px; text-align: center }
   </div>
   <input id="name" class="field" type="text" placeholder="Nombre de la red" aria-label="Nombre de la red" maxlength="32" autocapitalize="off" autocomplete="off" hidden>
   <div id="secret">
-    <input id="password" class="field" type="password" placeholder="Clave del WiFi" aria-label="Clave del WiFi" maxlength="63" autocapitalize="off" autocomplete="off">
-    <button type="button" id="eye" aria-label="Mostrar la clave" aria-pressed="false">
+    <input id="password" class="field" type="password" placeholder="Contraseña del WiFi" aria-label="Contraseña del WiFi" maxlength="63" autocapitalize="off" autocomplete="off">
+    <button type="button" id="eye" aria-label="Mostrar la contraseña" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 3l16 18"/></svg>
     </button>
   </div>
@@ -120,7 +120,7 @@ footer { margin-top: 16px; text-align: center }
 <script>
 const $ = id => document.getElementById(id);
 const picked = () => document.querySelector("[name=pick]:checked");
-const LOCK = `<svg class="lock" viewBox="0 0 24 24" role="img" aria-label="con clave"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+const LOCK = `<svg class="lock" viewBox="0 0 24 24" role="img" aria-label="con contraseña"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
 let trying = false, code = "";
 
 function update() {
@@ -152,9 +152,9 @@ function show(status) {
     return label;
   }));
   const texts = {
-    password: name => `La clave de ${name} no es correcta.`,
-    missing: name => `No encontré la red ${name}.`,
-    other: name => `No pude entrar a ${name}. Acercá el equipo al router y probá de nuevo.`,
+    password: name => `La contraseña de ${name} no es correcta.`,
+    missing: name => `No se encontró la red ${name}.`,
+    other: name => `No se pudo entrar a ${name}. Acercar el equipo al router y probar de nuevo.`,
   };
   $("problem").hidden = !status.failed;
   if (status.failed) $("problem").textContent = texts[status.failed.problem](status.failed.name);
@@ -203,7 +203,7 @@ $("form").onsubmit = async event => {
   const password = pick?.dataset.open === "true" ? "" : $("password").value;
   if (pick?.dataset.open === "false" && !password) {
     $("problem").hidden = false;
-    $("problem").textContent = `Falta la clave de ${name}.`;
+    $("problem").textContent = `Falta la contraseña de ${name}.`;
     $("password").focus();
     return;
   }
@@ -213,7 +213,7 @@ $("form").onsubmit = async event => {
   try { answer = await post("/network", new URLSearchParams({ name, password })); } catch { /* Below. */ }
   if (!answer?.ok) {
     $("problem").hidden = false;
-    $("problem").textContent = answer ? "Elegí una red. La clave tiene entre 8 y 63 caracteres." : "El equipo no contesta. Fijate si seguís en su red.";
+    $("problem").textContent = answer ? "Elegir una red. La contraseña tiene entre 8 y 63 caracteres." : "El equipo no contesta. Verificar que el celular siga en su red.";
     return;
   }
   trying = true;
