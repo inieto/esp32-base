@@ -18,6 +18,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import textwrap
 import zlib
 from pathlib import Path
 
@@ -260,29 +261,77 @@ def read_setup(config, saved):
     return setup
 
 
-def write_label(path, setup, digits=None):
-    """What to print for the board: the QR of its network, the same in words, and the pairing digits.
+# The light colors and the icon of the setup page, crates/adapters-idf/src/portal.html.
+LABEL_STYLE = """
+text { font-family: Inter, system-ui, sans-serif; fill: #0f172a }
+.quiet { fill: #526077 }
+.value { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600 }
+.number { font-weight: 700; fill: #0b63b8; text-anchor: middle }
+.card { fill: #fff; stroke: #cfd9e6 }
+.tile { fill: #d9ecfe }
+.soft { fill: #e8eef6 }
+.icon { fill: none; stroke: #0b63b8; stroke-width: 2.4; stroke-linecap: round }
+"""
+WIFI_ICON = "M2.5 9.5a14 14 0 0 1 19 0M6 13.3a9 9 0 0 1 12 0M9.4 17a4.2 4.2 0 0 1 5.2 0M12 20h.01"
+
+
+def write_label(path, model, setup, digits=None):
+    """What to print for the board: the QR of its network, and the steps to set it up.
 
     There is no QR to pair it: without BLE it only works after the WiFi, and people would scan it first.
     """
+    def text(x, y, line, width, size=14, kind=""):
+        # A letter takes about 0.6 of its height: a long name gets a smaller one.
+        size = min(size, width / (0.6 * len(line)))
+        return (f'<text x="{x}" y="{y}" class="{kind}" style="font-size:{size:.1f}px">'
+                f"{html.escape(line)}</text>")
+
     name, password = setup["setup_name"], setup.get("setup_pass")
-    modules = qr_modules(wifi_text(name, password))
-    squares = "".join(f"M{x + 4} {y + 4}h1v1h-1z" for y, line in enumerate(modules)
-                      for x, dark in enumerate(line) if dark)
-    address = f"http://{ipaddress.IPv4Address(setup['setup_addr'])}"
-    lines = [(2.3, name), (2.3, password or "sin clave"), (2.3, address)]
+    # Each step, and what to copy in it.
+    steps = [("Escanear el QR o conectarse a la red:",
+              [("Red", name), ("Contraseña", password) if password else ("Sin contraseña", "")]),
+             ("Abrir en el navegador:",
+              [("", f"http://{ipaddress.IPv4Address(setup['setup_addr'])}")]),
+             ("Ingresar credenciales WiFi con acceso a internet", [])]
     if digits:
-        lines += [(1.6, "Después del WiFi, código para Google Home:"),
-                  (1.6, digits.replace("\n", "-"))]
-    side = len(modules) + 8
-    texts, y = "", side - 2
-    for size, line in lines:
-        y += size * 1.5
-        texts += f'<text x="{side / 2}" y="{y:.1f}" font-size="{size}">{html.escape(line)}</text>'
+        steps.append(("Para vincular su dispositivo con Google Home, ingresar el siguiente código Matter:",
+                      [("", digits.replace("\n", "-"))]))
+    rows, y = "", 184
+    for number, (what, values) in enumerate(steps, 1):
+        if number > 1:
+            rows += f'<path d="M20 {y}h380" stroke="#cfd9e6"/>'
+        rows += f'<circle cx="45" cy="{y + 23}" r="11" class="tile"/>'
+        rows += text(45, y + 27.5, str(number), 22, 13, "number")
+        for line in textwrap.wrap(what, 50):
+            rows += text(66, y + 27.5, line, 400, 13)
+            y += 18
+        y += 28
+        if values:
+            height = 24 * len(values) + 10
+            rows += f'<rect x="66" y="{y - 6}" width="320" height="{height}" rx="10" class="soft"/>'
+            for title, value in values:
+                y += 24
+                left = 158 if title and value else 78
+                rows += text(78, y - 7, title, 300, 13, "quiet") if title else ""
+                rows += text(left, y - 7, value, 376 - left, 16, "value") if value else ""
+            y += 14
+    modules = qr_modules(wifi_text(name, password))
+    squares = "".join(f"M{column} {row}h1v1h-1z" for row, line in enumerate(modules)
+                      for column, dark in enumerate(line) if dark)
+    # The card leaves the four empty squares that a QR needs around it.
+    scale = 144 / (len(modules) + 8)
     path.write_text(
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {side} {y + 3:.1f}" width="450">'
-        f'<rect width="100%" height="100%" fill="#fff"/><path d="{squares}"/>'
-        f'<g font-family="sans-serif" text-anchor="middle">{texts}</g></svg>\n', encoding="utf-8")
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 {y + 20}" width="420">'
+        f'<style>{LABEL_STYLE}</style><rect width="100%" height="100%" fill="#fff"/>'
+        '<rect x="20" y="28" width="56" height="56" rx="16" class="tile"/>'
+        f'<path d="{WIFI_ICON}" class="icon" transform="translate(32 40) scale(1.333)"/>'
+        f'<g font-weight="700">{text(20, 118, "Configuración WiFi", 226, 21)}</g>'
+        f'{text(20, 140, model, 220, 14, "quiet")}'
+        '<rect x="256" y="20" width="144" height="144" rx="14" class="card"/>'
+        f'<path d="{squares}" fill="#0f172a" shape-rendering="crispEdges" '
+        f'transform="translate({256 + 4 * scale:.2f} {20 + 4 * scale:.2f}) scale({scale:.3f})"/>'
+        f'<rect x="20" y="184" width="380" height="{y - 184}" rx="14" class="card"/>{rows}</svg>\n',
+        encoding="utf-8")
 
 
 def read_mac(port):
@@ -344,7 +393,7 @@ def main():
             values["pair_code"] = re.sub(r"\D", "", pairing[1])
         board = board.with_name(f"{board.name}-{args.kind}")
         label = board.with_suffix(".svg")
-        write_label(label, setup, pairing and pairing[1])
+        write_label(label, values["model"], setup, pairing and pairing[1])
     if saved != before:
         file.write_text(json.dumps(saved))
     write_partition(board.with_suffix(".bin"), values)

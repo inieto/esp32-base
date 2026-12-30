@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks the codes of the boards. Those of Matter, against its SDK for its test device."""
 import hashlib
+import tempfile
+from pathlib import Path
 
 import identity
 
@@ -34,4 +36,16 @@ assert len(set(words)) == 2048 and all(3 <= len(word) <= 8 for word in words)
 
 assert identity.wifi_text("a;b", 'c"d') == r'WIFI:T:WPA;S:a\;b;P:c\"d;;'
 assert identity.wifi_text("demo", None) == "WIFI:T:nopass;S:demo;;"
+
+with tempfile.TemporaryDirectory() as folder:
+    label = Path(folder) / "label.svg"
+    demo = {"setup_name": "a<b", "setup_addr": 0x0A000001, "setup_pass": "Auto Lemon House Slow"}
+    identity.write_label(label, "Board", demo, "7497-011-2336\n55213-27694")
+    svg = label.read_text(encoding="utf-8")
+    for text in ("a&lt;b", "Auto Lemon House Slow", "http://10.0.0.1", "7497-011-2336-55213-27694"):
+        assert f">{text}<" in svg
+    # Without Matter there is nothing to pair, and an open network has no password.
+    identity.write_label(label, "Board", {"setup_name": "demo", "setup_addr": 0x0A000001})
+    svg = label.read_text(encoding="utf-8")
+    assert "Sin contraseña" in svg and "Google Home" not in svg
 print("ok")
